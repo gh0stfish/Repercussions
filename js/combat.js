@@ -1,0 +1,252 @@
+/* REPERCUSSION — combat resolution: hitboxes vs hurtboxes, blocking, guard
+ * breaks, armor, counters, grabs/throws, knockdowns, hit-stop and shake.
+ * All values are in world units; boxes are axis-aligned in x / height, with
+ * a depth (z) tolerance so fighters can sidestep attacks. */
+(function () {
+  'use strict';
+  const REP = window.REP = window.REP || {};
+  const { clamp } = REP.U;
+
+  const HURT_HALF_W = 14;   // body units
+  const HURT_DEPTH = 10;
+
+  /** Weapon specials + character traits of a fighter. */
+  function has(f, special) {
+    return f.weapon.specials.includes(special) || (f.def.traits && f.def.traits.includes(special));
+  }
+
+  const Combat = {
+    has,
+
+    /** World-space hitbox of the fighter's current move (or null). */
+    hitbox(f) {
+      const m = f.move;
+      if (!m || f.state !== 'attack') return null;
+      const hb = m.hitbox, s = f.scale;
+      const xa = f.x + f.facing * hb.x0 * s, xb = f.x + f.facing * hb.x1 * s;
+      return {
+        x0: Math.min(xa, xb), x1: Math.max(xa, xb),
+        y0: f.y + hb.y0 * s, y1: f.y + hb.y1 * s,
+        z: f.z, depth: hb.depth
+      };
+    },
+
+    hurtbox(f) {
+      const s = f.scale;
+      return { x0: f.x - HURT_HALF_W * s, x1: f.x + HURT_HALF_W * s, y0: f.y, y1: f.y + f.height, z: f.z, depth: HURT_DEPTH };
+    },
+
+    overlap(a, b) {
+      return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0 && Math.abs(a.z - b.z) <= a.depth + b.depth;
+    },
+
+    resolve(game) {
+      const [a, b] = game.fighters;
+      this.check(a, b, game);
+      this.check(b, a, game);
+      this.separate(a, b);
+    },
+
+    check(att, def, game) {
+      if (att.state === 'attack' && att.phase === 'active' && !att.hitTargets.has(def.id)) {
+        const hb = this.hitbox(att);
+        if (hb && this.overlap(hb, this.hurtbox(def))) {
+          att.hitTargets.add(def.id);  // one hit per target per swing
+          this.applyHit(att, def, att.move, game, hb);
+        }
+      }
+      if (att.state === 'grab' && !att.moveHit) {
+        const t = att.stateTime, G = REP.GRAB;
+        if (t > G.startup && t <= G.startup + G.active) this.tryGrab(att, def, game);
+      }
+    },
+
+    applyHit(att, def, move, game, hb) {
+      if (def.invulnerable || def.dead) return;
+      const fx = REP.Game.effects;
+      const dirToAtt = Math.sign(att.x - def.x) || -def.facing;
+      const fromFront = dirToAtt === def.facing;
+      const blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
+      // contact point for effects
+      const cx = clamp(def.x - dirToAtt * 8, Math.min(hb.x0, hb.x1), Math.max(hb.x0, hb.x1));
+      const ch = clamp((Math.max(hb.y0, def.y) + Math.min(hb.y1, def.y + def.height)) / 2, def.y + 20, def.y + def.height - 10);
+      const cz = (att.z + def.z) / 2 + 1;
+
+      if (blocking) {
+        const breaks = move.guardBreak || def.stamina - move.guardDamage <= 0;
+        if (breaks) {
+          def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.3));
+          def.guardBreak();
+          game.hitstop = Math.max(game.hitstop, 12);
+          REP.Renderer.addShake(10);
+          if (fx) { fx.guardBreak(cx, cz, ch, att.facing); }
+          game.popText(def, 'GUARD BREAK', '#ff2a44');
+          this.sfx('guardBreak');
+          att.moveHit = true;
+          return;
+        }
+        def.stamina = Math.max(0, def.stamina - move.guardDamage * (has(def, 'collector') ? 0.7 : 1));
+        def.staminaDelay = 45;
+        def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.12)); // chip damage
+        def.takeBlock(move.blockstun, att.facing * move.knockback * 0.55);
+        att.vx = -att.facing * 1.6;
+        game.hitstop = Math.max(game.hitstop, move.kind === 'heavy' ? 6 : 3);
+        REP.Renderer.addShake(move.kind === 'heavy' ? 4 : 1.5);
+        if (fx) fx.blockSpark(cx, cz, ch, att.facing);
+        this.sfx('block');
+        return;
+      }
+
+      // Super armor: absorbs the blow during a heavy wind-up.
+      if (def.state === 'attack' && def.move && def.move.armor && def.stateTime <= def.move.armor) {
+        const dmg = Math.round(move.damage * 0.55);
+        def.hp = Math.max(0, def.hp - dmg);
+        def.flash = 6;
+        game.hitstop = Math.max(game.hitstop, 5);
+        if (fx) fx.armorSpark(cx, cz, ch);
+        game.popText(def, 'ARMOR', '#e8c26a');
+        this.sfx('armor');
+        att.moveHit = true;
+        if (def.hp <= 0) this.kill(att, def, move, game);
+        return;
+      }
+
+      const counter = def.state === 'attack' && def.phase === 'startup';
+      const scaling = Math.max(0.45, 1 - def.comboTaken * 0.12);
+      let mul = 1;
+      if (counter) mul *= has(att, 'precision') ? 1.6 : 1.25;
+      // Precision: landing with the last 20% of the blade is a clean hit.
+      let clean = false;
+      if (has(att, 'precision') && !counter) {
+        const tipDist = Math.abs(def.x - att.x) / (move.hitbox.x1 * att.scale);
+        if (tipDist > 0.72) { clean = true; mul *= 1.15; }
+      }
+      const dmg = Math.max(1, Math.round(move.damage * scaling * mul));
+      def.hp = Math.max(0, def.hp - dmg);
+      def.comboTaken++;
+      att.moveHit = true;
+      game.registerHit(att, def, dmg);
+      if (has(att, 'lifesteal') || has(att, 'collector')) att.hp = Math.min(att.maxHp, att.hp + Math.round(dmg * 0.2));
+      if (has(att, 'bleed') && (clean || counter || move.kind === 'heavy' || move.comboIndex >= 2)) def.bleed = 70;
+      if (counter) game.popText(def, has(att, 'precision') ? 'PRECISION COUNTER' : 'COUNTER', '#e8c26a');
+      else if (clean) game.popText(def, 'CLEAN', '#f2efe9');
+      // Heavyweight: shrugs off knockback, recovers sooner from light hits.
+      const heavyweight = has(def, 'heavyweight');
+      const kb = move.knockback * (heavyweight ? 0.65 : 1);
+      const stun = Math.round(move.stun * (heavyweight && move.kind === 'light' ? 0.78 : 1));
+
+      if (def.hp <= 0) {
+        this.kill(att, def, move, game);
+      } else if (move.knockdown || !def.grounded || def.comboTaken >= (heavyweight ? 5 : 7)) {
+        def.knockDown(att.facing * kb, move.lift || 4);
+      } else {
+        def.takeHit(stun, att.facing * kb, move.kind === 'heavy');
+      }
+
+      game.hitstop = Math.max(game.hitstop, move.hitstop + (counter ? 3 : 0));
+      REP.Renderer.addShake(move.shake);
+      if (fx) {
+        fx.impact(cx, cz, ch, att.facing, move.kind === 'heavy' || counter, att.look.accent);
+        if (move.shockwave) fx.shockwave(att.x + att.facing * 60 * att.scale, att.z, 1.3);
+      }
+      this.sfx(move.kind === 'heavy' ? 'hitHeavy' : 'hit');
+    },
+
+    kill(att, def, move, game) {
+      def.hp = 0;
+      def.dead = true;
+      def.knockDown(att.facing * Math.max(move.knockback, 7), Math.max(move.lift || 0, 6.5));
+      game.onKO(att, def);
+    },
+
+    tryGrab(att, def, game) {
+      const G = REP.GRAB;
+      if (def.invulnerable || def.dead || !def.grounded) return;
+      if (def.state === 'hitstun' || def.state === 'grab' && def.stateTime > G.startup) {
+        // grab vs. grab: both bounce off (a "tech")
+        if (def.state === 'grab') {
+          att.vx = -att.facing * 5; def.vx = -def.facing * 5;
+          att.setState('idle'); def.setState('idle');
+          if (REP.Game.effects) REP.Game.effects.blockSpark((att.x + def.x) / 2, att.z, 70, att.facing);
+          game.popText(def, 'TECH', '#f2efe9');
+          this.sfx('block');
+        }
+        return;
+      }
+      const dx = Math.abs(def.x - att.x), dz = Math.abs(def.z - att.z);
+      const reach = (G.range + HURT_HALF_W) * att.scale;
+      if (dx > reach || dz > 20 || Math.sign(def.x - att.x) !== att.facing) return;
+      // Grabs ignore blocking.
+      att.moveHit = true;
+      att.victim = def;
+      att.setState('throw');
+      def.grabbedBy = att;
+      def.move = null;
+      def.setState('thrown');
+      def.vx = def.vz = def.vy = 0;
+      game.hitstop = Math.max(game.hitstop, 5);
+      this.sfx('grab');
+    },
+
+    throwImpact(att, v) {
+      const game = REP.Game;
+      const G = REP.GRAB;
+      att.victim = null;
+      v.grabbedBy = null;
+      const scaling = Math.max(0.5, 1 - v.comboTaken * 0.12);
+      const dmg = Math.round(G.damage * scaling * (att.def.stats.power ? 0.85 + att.def.stats.power * 0.05 : 1));
+      v.hp = Math.max(0, v.hp - dmg);
+      game.registerHit(att, v, dmg);
+      if (v.hp <= 0) { v.dead = true; v.knockDown(att.facing * 6, 4); game.onKO(att, v); }
+      else v.knockDown(att.facing * 5, 3.5);
+      v.y = 0.01;
+      game.hitstop = Math.max(game.hitstop, 8);
+      REP.Renderer.addShake(10);
+      if (game.effects) {
+        game.effects.dust(v.x, v.z, 18, 2);
+        game.effects.impact(v.x, v.z, 20, att.facing, true, att.look.accent);
+      }
+      this.sfx('slam');
+    },
+
+    /** Keep grounded fighters from overlapping. */
+    separate(a, b) {
+      if (a.state === 'thrown' || b.state === 'thrown' || a.victim || b.victim) return;
+      if (!a.grounded || !b.grounded) return;
+      if (Math.abs(a.z - b.z) > 22) return;
+      const min = 15 * (a.scale + b.scale);
+      const dx = b.x - a.x;
+      const ov = min - Math.abs(dx);
+      if (ov > 0) {
+        const dir = dx === 0 ? a.facing : Math.sign(dx);
+        a.x -= dir * ov / 2;
+        b.x += dir * ov / 2;
+        const A = REP.ARENA;
+        // if one is pinned against a wall, push the other one
+        if (a.x < A.minX) { b.x += A.minX - a.x; a.x = A.minX; }
+        if (a.x > A.maxX) { b.x -= a.x - A.maxX; a.x = A.maxX; }
+        if (b.x < A.minX) { a.x += A.minX - b.x; b.x = A.minX; }
+        if (b.x > A.maxX) { a.x -= b.x - A.maxX; b.x = A.maxX; }
+      }
+    },
+
+    sfx(name) { if (REP.Audio && REP.Audio.play) REP.Audio.play(name); },
+
+    /** Debug overlay (toggle with H on keyboard or in Settings). */
+    drawDebug(ctx, game, R) {
+      const box = (b, col) => {
+        if (!b) return;
+        const ds = R.depthScale(b.z);
+        const gy = R.groundY(b.z);
+        ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+        ctx.strokeRect(R.sx(b.x0), gy - b.y1 * ds, b.x1 - b.x0, (b.y1 - b.y0) * ds);
+      };
+      for (const f of game.fighters) {
+        box(this.hurtbox(f), f.invulnerable ? 'rgba(120,120,255,0.8)' : 'rgba(80,255,120,0.8)');
+        if (f.state === 'attack') box(this.hitbox(f), f.phase === 'active' ? 'rgba(255,40,60,1)' : 'rgba(255,200,60,0.5)');
+      }
+    }
+  };
+
+  REP.Combat = Combat;
+})();
