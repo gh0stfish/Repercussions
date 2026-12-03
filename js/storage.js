@@ -21,7 +21,7 @@
     controlOpacity: 0.55,
     controlOffsetX: 0,
     controlOffsetY: 0,
-    showHitboxes: false
+    showHitboxes: false, lowQuality: false, vibration: true, forceTouch: false
   };
 
   let memoryFallback = {};

@@ -241,30 +241,220 @@
 
     /* ---------------------------- VERSUS ---------------------------- */
     versus: {
-      enter() {
+      state: null,
+      enter(opts) {
         Portraits.clear();
+        const settings = REP.Storage.getSettings();
+        const playable = REP.Characters.playableIds();
+        if (!this.state) this.state = { p1: 'duelist', p2: 'warden', arena: 'hall', difficulty: settings.difficulty, rounds: 2 };
+        if (opts && opts.p1) this.state.p1 = opts.p1;
+        if (!playable.includes(this.state.p1)) this.state.p1 = 'duelist';
+        this.render();
+      },
+
+      opponentIds() {
+        const C = REP.Characters;
+        const ids = [...C.starterIds, ...C.championIds];
+        if (C.isUnlocked('vharzun')) ids.push('vharzun');
+        return ids;
+      },
+
+      render() {
+        const st = this.state;
         const body = document.getElementById('versus-body');
         body.innerHTML = '';
-        body.append(el('div', { class: 'panel' }, [
-          el('h3', { text: 'Versus' }),
-          el('p', { class: 'placeholder-note', text: 'Full fighter, opponent, arena and difficulty selection arrives in the next milestone.' }),
-          el('div', { class: 'btn-row', style: { marginTop: '14px' } }, [
-            el('button', { class: 'btn primary', text: 'Quick Fight', onclick: () => REP.UI.go('game', { mode: 'versus' }) })
+        Portraits.clear();
+
+        const d1 = REP.Characters.get(st.p1);
+        const d2 = st.p2 === 'random' ? null : REP.Characters.get(st.p2);
+        // ---- VS banner ----
+        body.append(el('div', { class: 'vs-banner' }, [
+          el('div', { class: 'vs-side left' }, [
+            el('div', { class: 'vs-art' }, [portrait(st.p1, 'vs-portrait', { animate: true })]),
+            el('div', { class: 'vs-name', text: d1.name }),
+            el('div', { class: 'vs-sub', text: REP.Weapons[d1.weapon].name + ' · ' + d1.style })
+          ]),
+          el('div', { class: 'vs-mark', text: 'VS' }),
+          el('div', { class: 'vs-side right' }, [
+            el('div', { class: 'vs-art' }, [d2 ? portrait(st.p2, 'vs-portrait', { animate: true, flip: true }) : el('div', { class: 'vs-random', text: '?' })]),
+            el('div', { class: 'vs-name', text: d2 ? d2.name : 'Random' }),
+            el('div', { class: 'vs-sub', text: d2 ? REP.Weapons[d2.weapon].name + ' · ' + d2.style : 'Any champion' })
           ])
         ]));
+
+        // ---- pickers ----
+        body.append(el('div', { class: 'section-label', text: 'Your fighter' }));
+        body.append(fighterPicker(st.p1, (id) => { st.p1 = id; this.render(); }));
+
+        body.append(el('div', { class: 'section-label', text: 'AI opponent' }));
+        const oppRow = el('div', { class: 'chip-row' });
+        const rnd = el('button', { class: 'fighter-chip random' + (st.p2 === 'random' ? ' selected' : '') }, [el('div', { class: 'chip-portrait chip-q', text: '?' }), el('span', { text: 'Random' })]);
+        rnd.addEventListener('click', () => { st.p2 = 'random'; this.render(); });
+        oppRow.append(rnd);
+        this.opponentIds().forEach((id) => {
+          const d = REP.Characters.get(id);
+          const b = el('button', { class: 'fighter-chip' + (id === st.p2 ? ' selected' : '') + (REP.Characters.isUnlocked(id) ? '' : ' foe'), title: d.name }, [
+            portrait(id, 'chip-portrait', { flip: true }), el('span', { text: d.name.replace(/^The /, '') })
+          ]);
+          b.addEventListener('click', () => { st.p2 = id; this.render(); });
+          oppRow.append(b);
+        });
+        body.append(oppRow);
+
+        // ---- arena ----
+        body.append(el('div', { class: 'section-label', text: 'Arena' }));
+        const arenas = el('div', { class: 'arena-row' });
+        Object.values(REP.Renderer.ARENAS).forEach((a) => {
+          const c = el('canvas', { class: 'arena-thumb' });
+          const btn = el('button', { class: 'arena-card' + (a.id === st.arena ? ' selected' : '') }, [c, el('span', { text: a.name })]);
+          btn.addEventListener('click', () => { st.arena = a.id; this.render(); });
+          arenas.append(btn);
+          requestAnimationFrame(() => drawArenaThumb(c, a));
+        });
+        body.append(arenas);
+
+        // ---- difficulty & rounds ----
+        const seg = (label, options, value, onPick) => el('div', { class: 'seg-group' }, [
+          el('div', { class: 'section-label', text: label }),
+          el('div', { class: 'segmented', role: 'radiogroup' }, options.map(([v, t]) => {
+            const b = el('button', { class: v === value ? 'on' : '', role: 'radio', 'aria-checked': v === value ? 'true' : 'false', text: t });
+            b.addEventListener('click', () => onPick(v));
+            return b;
+          }))
+        ]);
+        body.append(el('div', { class: 'seg-row' }, [
+          seg('Difficulty', Object.entries(REP.AI.DIFFICULTY).map(([k, v]) => [k, v.label]), st.difficulty, (v) => { st.difficulty = v; this.render(); }),
+          seg('Rounds to win', [[1, '1'], [2, '2'], [3, '3']], st.rounds, (v) => { st.rounds = v; this.render(); })
+        ]));
+
+        body.append(el('div', { class: 'fight-bar' }, [
+          el('button', { class: 'btn primary big', text: 'Fight', onclick: () => this.launch() })
+        ]));
+      },
+
+      launch() {
+        const st = this.state;
+        let p2 = st.p2;
+        if (p2 === 'random') p2 = REP.U.pick(this.opponentIds().filter((id) => id !== st.p1));
+        const d2 = REP.Characters.get(p2);
+        REP.UI.go('game', {
+          mode: 'versus', p1: st.p1, p2, arena: st.arena, difficulty: st.difficulty,
+          personality: d2.personality, rounds: st.rounds,
+          title: `${REP.Characters.get(st.p1).name} vs ${d2.name}`,
+          onEnd: (res) => {
+            const s2 = REP.Storage.getStats();
+            if (res.playerWon) s2.wins++; else s2.losses++;
+            REP.Storage.saveStats(s2);
+            return { title: res.playerWon ? `${REP.Characters.get(st.p1).name} wins` : `${d2.name} wins`, message: `Rounds ${res.roundWins[0]} – ${res.roundWins[1]}`, quitLabel: 'Versus' };
+          }
+        });
       }
     },
 
     /* -------------------------- COLLECTION -------------------------- */
     collection: {
+      tab: 'fighters',
+      selected: 'duelist',
       enter() {
         Portraits.clear();
+        this.render();
+      },
+
+      render() {
         const body = document.getElementById('collection-body');
         body.innerHTML = '';
-        body.append(el('div', { class: 'panel' }, [
-          el('h3', { text: 'Collection' }),
-          el('p', { class: 'placeholder-note', text: 'Defeated champions will appear here.' })
+        Portraits.clear();
+        const C = REP.Characters;
+        const unlockedChamps = C.championIds.filter((id) => C.isUnlocked(id)).length;
+        const weapons = REP.Campaign.unlockedWeapons();
+        const tabs = el('div', { class: 'tabs', role: 'tablist' }, [['fighters', 'Fighters'], ['weapons', 'Weapons']].map(([k, t]) => {
+          const b = el('button', { class: this.tab === k ? 'on' : '', role: 'tab', 'aria-selected': this.tab === k ? 'true' : 'false', text: t });
+          b.addEventListener('click', () => { this.tab = k; this.render(); });
+          return b;
+        }));
+        body.append(el('div', { class: 'coll-head' }, [
+          tabs,
+          el('div', { class: 'coll-count', html: this.tab === 'fighters'
+            ? `<b>${unlockedChamps}</b> / ${C.championIds.length} champions collected`
+            : `<b>${weapons.length}</b> / ${Object.keys(REP.Weapons).length} weapons owned` })
         ]));
+        if (this.tab === 'fighters') this.renderFighters(body); else this.renderWeapons(body, weapons);
+      },
+
+      renderFighters(body) {
+        const C = REP.Characters;
+        const layout = el('div', { class: 'coll-layout' });
+        const grid = el('div', { class: 'coll-grid' });
+        const group = (label, ids) => {
+          grid.append(el('div', { class: 'coll-group', text: label }));
+          ids.forEach((id) => {
+            const d = C.get(id), unlocked = C.isUnlocked(id);
+            const card = el('button', { class: 'coll-card' + (unlocked ? '' : ' locked') + (id === this.selected ? ' selected' : ''), title: d.name }, [
+              portrait(id, 'cc-portrait', { silhouette: !unlocked }),
+              el('span', { class: 'cc-name', text: d.name }),
+              el('span', { class: 'cc-weapon', text: REP.Weapons[d.weapon].name }),
+              unlocked ? null : el('span', { class: 'cc-lock', 'aria-label': 'Locked', html: '&#128274;' })
+            ]);
+            card.addEventListener('click', () => { this.selected = id; this.render(); });
+            grid.append(card);
+          });
+        };
+        group('Your fighters', C.starterIds);
+        group('Vharzun\'s champions', C.championIds);
+        group('The Collector', [C.bossId]);
+        layout.append(grid, this.detail(this.selected));
+        body.append(layout);
+      },
+
+      detail(id) {
+        const C = REP.Characters;
+        const d = C.get(id), unlocked = C.isUnlocked(id), wp = REP.Weapons[d.weapon];
+        const isBoss = id === C.bossId;
+        const specials = [...new Set([...(wp.specials || []), ...(d.traits || [])])].map((k) => REP.SPECIALS[k]).filter(Boolean);
+        return el('aside', { class: 'coll-detail panel' + (unlocked ? '' : ' locked') }, [
+          el('div', { class: 'cd-art' }, [portrait(id, 'cd-portrait', { animate: unlocked, silhouette: !unlocked, pose: unlocked ? 'victory' : 'idle' })]),
+          el('div', { class: 'kicker', text: unlocked ? (C.starterIds.includes(id) ? 'STARTER' : 'COLLECTED') : 'LOCKED' }),
+          el('h3', { class: 'opp-name', text: d.name }),
+          el('div', { class: 'opp-title', text: d.title }),
+          el('div', { class: 'tags' }, [
+            el('span', { class: 'tag', text: wp.name }),
+            el('span', { class: 'tag', text: d.style }),
+            el('span', { class: 'tag dim', text: REP.AI.PERSONALITY[d.personality].label })
+          ]),
+          statBars(d.stats),
+          el('div', { class: 'section-label', text: 'Special ability' }),
+          el('p', { class: 'cd-special', text: d.special }),
+          specials.length ? el('ul', { class: 'cd-specials' }, specials.map((sp) => el('li', {}, [el('b', { text: sp.name }), document.createTextNode(' — ' + sp.desc)]))) : null,
+          el('p', { class: 'opp-bio', text: d.bio }),
+          unlocked
+            ? el('div', { class: 'btn-row', style: { marginTop: '12px' } }, [
+              el('button', { class: 'btn primary', text: 'Fight as ' + d.name.replace(/^The /, ''), onclick: () => REP.UI.go('versus', { p1: id }) })
+            ])
+            : el('p', { class: 'cd-lockmsg', text: isBoss ? 'Defeat Vharzun at the end of a campaign to claim him.' : 'Defeat this champion in the campaign to unlock them and their weapon.' })
+        ]);
+      },
+
+      renderWeapons(body, owned) {
+        const list = el('div', { class: 'weapon-list' });
+        const users = {};
+        Object.values(REP.Characters.all).forEach((d) => { users[d.weapon] = d.name; });
+        Object.values(REP.Weapons).forEach((wp) => {
+          const have = owned.includes(wp.id);
+          const c = el('canvas', { class: 'wp-thumb' });
+          const statRow = (label, v) => el('div', { class: 'wp-stat' }, [el('span', { text: label }), el('i', {}, [el('b', { style: { width: Math.round(REP.U.clamp(v / 1.3, 0, 1) * 100) + '%' } })])]);
+          list.append(el('div', { class: 'weapon-card' + (have ? '' : ' locked') }, [
+            c,
+            el('div', { class: 'wp-info' }, [
+              el('div', { class: 'wp-name', text: wp.name }),
+              el('div', { class: 'wp-user', text: (have ? 'Wielded by ' : 'Locked · ') + users[wp.id] + ' · ' + wp.moveset + ' style' }),
+              el('div', { class: 'wp-stats' }, [statRow('Range', wp.stats.range), statRow('Speed', wp.stats.speed), statRow('Damage', wp.stats.damage), statRow('Knockback', wp.stats.knockback)]),
+              el('div', { class: 'tags' }, (wp.specials || []).map((k) => el('span', { class: 'tag dim', text: REP.SPECIALS[k].name }))),
+              el('p', { class: 'wp-desc', text: wp.desc })
+            ])
+          ]));
+          requestAnimationFrame(() => drawWeaponThumb(c, wp, have));
+        });
+        body.append(list);
       }
     },
 
@@ -272,15 +462,132 @@
     settings: {
       enter() {
         Portraits.clear();
+        this.render();
+      },
+
+      render() {
         const body = document.getElementById('settings-body');
         body.innerHTML = '';
-        body.append(el('div', { class: 'panel' }, [
-          el('h3', { text: 'Settings' }),
-          el('p', { class: 'placeholder-note', text: 'Audio, difficulty and control settings arrive in a later milestone.' })
+        const S = REP.Storage.getSettings();
+        const save = (k, v) => { const cur = REP.Storage.getSettings(); cur[k] = v; REP.Storage.saveSettings(cur); if (REP.Audio && REP.Audio.applySettings) REP.Audio.applySettings(cur); if (REP.Game) REP.Game.settings = cur; };
+
+        const slider = (label, key, min, max, step, fmt) => {
+          const out = el('output', { text: fmt(S[key]) });
+          const input = el('input', { type: 'range', min, max, step, value: S[key], 'aria-label': label });
+          input.addEventListener('input', () => { out.textContent = fmt(+input.value); save(key, +input.value); if (key.startsWith('control')) updatePreview(); });
+          input.addEventListener('change', () => { if (key === 'sfxVolume' && REP.Audio) REP.Audio.play('hit'); });
+          return el('label', { class: 'set-row' }, [el('span', { class: 'set-label', text: label }), input, out]);
+        };
+        const toggle = (label, key, hint) => {
+          const input = el('input', { type: 'checkbox', 'aria-label': label });
+          input.checked = !!S[key];
+          input.addEventListener('change', () => save(key, input.checked));
+          return el('label', { class: 'set-row toggle' }, [el('span', { class: 'set-label', html: label + (hint ? `<small>${hint}</small>` : '') }), el('span', { class: 'switch' }, [input, el('i')])]);
+        };
+        const seg = (label, key, options) => el('div', { class: 'set-row' }, [
+          el('span', { class: 'set-label', text: label }),
+          el('div', { class: 'segmented' }, options.map(([v, t]) => {
+            const b = el('button', { class: S[key] === v ? 'on' : '', text: t });
+            b.addEventListener('click', () => { save(key, v); this.render(); });
+            return b;
+          }))
+        ]);
+        const pct = (v) => Math.round(v * 100) + '%';
+
+        // live preview of the touch control layout
+        const preview = el('div', { class: 'ctl-preview', 'aria-hidden': 'true' }, [
+          el('div', { class: 'cp-pad' }), el('div', { class: 'cp-acts' }, [el('i'), el('i'), el('i'), el('i')])
+        ]);
+        const updatePreview = () => {
+          const c = REP.Storage.getSettings();
+          preview.style.setProperty('--s', c.controlSize);
+          preview.style.setProperty('--o', c.controlOpacity);
+          preview.style.setProperty('--dx', c.controlOffsetX * 0.35 + 'px');
+          preview.style.setProperty('--dy', c.controlOffsetY * 0.35 + 'px');
+        };
+        updatePreview();
+
+        body.append(el('div', { class: 'settings-grid' }, [
+          el('section', { class: 'panel' }, [
+            el('h3', { text: 'Audio' }),
+            slider('Music', 'musicVolume', 0, 1, 0.05, pct),
+            slider('Sound effects', 'sfxVolume', 0, 1, 0.05, pct)
+          ]),
+          el('section', { class: 'panel' }, [
+            el('h3', { text: 'Gameplay' }),
+            seg('Default difficulty', 'difficulty', Object.entries(REP.AI.DIFFICULTY).map(([k, v]) => [k, v.label])),
+            toggle('Screen shake', 'screenShake'),
+            toggle('Vibration', 'vibration', 'Light haptics on button presses (Android)'),
+            toggle('Performance mode', 'lowQuality', 'Fewer particles and lower resolution for older phones'),
+            toggle('Show hitboxes', 'showHitboxes', 'Debug overlay (H on keyboard)')
+          ]),
+          el('section', { class: 'panel' }, [
+            el('h3', { text: 'Touch controls' }),
+            preview,
+            slider('Button size', 'controlSize', 0.7, 1.5, 0.05, pct),
+            slider('Opacity', 'controlOpacity', 0.2, 0.95, 0.05, pct),
+            slider('Horizontal position', 'controlOffsetX', -60, 120, 5, (v) => (v > 0 ? '+' : '') + v),
+            slider('Vertical position', 'controlOffsetY', -20, 160, 5, (v) => (v > 0 ? '+' : '') + v),
+            toggle('Always show touch controls', 'forceTouch', 'Even on devices without a touchscreen')
+          ]),
+          el('section', { class: 'panel' }, [
+            el('h3', { text: 'Keyboard (desktop testing)' }),
+            el('div', { class: 'keys', html:
+              '<div><b>W A S D</b> move (W/S = depth)</div><div><b>Space</b> jump · double-tap <b>A</b>/<b>D</b> dash</div>' +
+              '<div><b>J</b> light · <b>K</b> heavy</div><div><b>L</b> block · <b>I</b> grab</div><div><b>Esc</b>/<b>P</b> pause · <b>H</b> hitboxes</div>' }),
+            el('h3', { text: 'Touch', style: { marginTop: '14px' } }),
+            el('div', { class: 'keys', html: '<div>Double-tap <b>UP</b> to jump</div><div>Double-tap <b>LEFT</b>/<b>RIGHT</b> to dash</div><div>Light → Light → … chains combos; Light → Heavy on hit</div>' })
+          ]),
+          el('section', { class: 'panel' }, [
+            el('h3', { text: 'Data' }),
+            el('p', { class: 'lead dim', text: 'Progress is saved in this browser.' + (REP.Storage.available ? '' : ' (Storage is unavailable here — progress will not persist.)') }),
+            el('div', { class: 'btn-row' }, [
+              el('button', { class: 'btn subtle', text: 'Reset settings', onclick: () => { REP.Storage.resetSettings(); this.render(); } }),
+              el('button', { class: 'btn subtle', text: 'Erase all progress', onclick: () => confirmBox('Erase everything?', 'This deletes your campaign, unlocked champions and weapons, and statistics.', 'Erase', () => { const s2 = REP.Storage.getSettings(); REP.Storage.wipeAll(); REP.Storage.saveSettings(s2); this.render(); }) })
+            ]),
+            el('details', { class: 'test-options' }, [
+              el('summary', { text: 'Testing options' }),
+              el('div', { class: 'btn-row' }, [
+                el('button', { class: 'btn subtle', text: 'Unlock all champions', onclick: () => { Object.keys(REP.Characters.all).forEach((id) => REP.Campaign.unlock(id)); this.render(); } })
+              ])
+            ])
+          ])
         ]));
       }
     }
   };
+
+  /* -------- thumbnails -------- */
+  function drawArenaThumb(c, a) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = Math.round((c.clientWidth || 160) * dpr); c.height = Math.round((c.clientHeight || 80) * dpr);
+    const g = c.getContext('2d');
+    const k = c.height / 470;
+    g.setTransform(k, 0, 0, k, 0, 0);
+    const w = c.width / k;
+    const grad = g.createLinearGradient(0, 0, 0, 372);
+    grad.addColorStop(0, a.sky[2]); grad.addColorStop(0.55, a.sky[0]); grad.addColorStop(1, a.sky[1]);
+    g.fillStyle = grad; g.fillRect(0, 0, w, 470);
+    a.far(g, w, 392);
+    g.fillStyle = a.floor[0]; g.fillRect(0, 372, w, 100);
+  }
+
+  function drawWeaponThumb(c, wp, have) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    c.width = Math.round((c.clientWidth || 90) * dpr); c.height = Math.round((c.clientHeight || 90) * dpr);
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, c.width, c.height);
+    const owner = Object.values(REP.Characters.all).find((d) => d.weapon === wp.id);
+    const L = owner ? owner.look : REP.Characters.get('duelist').look;
+    const col = have ? { metal: L.metal, metalDark: L.metalDark, handle: L.handle, glint: L.glint, accent: L.accent, facing: 1, ext: 1, time: 0 }
+      : { metal: '#232327', metalDark: '#18181b', handle: '#1d1d20', glint: '#2a2a2e', accent: '#202024', facing: 1, ext: 1, time: 0 };
+    const reach = (wp.length || 50) + (['spear', 'glaive', 'halberd'].includes(wp.draw) ? 30 : 10) + (wp.draw === 'scythe' ? 10 : 0);
+    const s = Math.min(2.2, (c.width * 0.8) / Math.max(30, reach) / 1.0);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    const ang = -Math.PI / 4;
+    const x = c.width * 0.2, y = c.height * 0.8;
+    REP.drawWeapon(g, wp, x, y, Math.cos(ang), Math.sin(ang), s, col);
+  }
 
   REP.Screens = Screens;
 })();

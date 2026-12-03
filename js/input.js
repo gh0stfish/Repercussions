@@ -159,7 +159,7 @@
     },
 
     refreshVisibility() {
-      if (this.touchUI) this.touchUI.classList.toggle('visible', this.usingTouch);
+      if (this.touchUI) this.touchUI.classList.toggle('visible', this.usingTouch || !!(REP.Storage.getSettings().forceTouch));
     },
 
     bindPad(pad) {
