@@ -269,6 +269,7 @@
 
     showResult(playerWon) {
       const ov = document.getElementById('game-overlay');
+      if (REP.Audio && REP.Audio.setPaused) REP.Audio.setPaused(true);
       const res = { playerWon, opts: this.opts, roundWins: this.roundWins.slice() };
       const extra = (this.opts.onEnd && this.opts.onEnd(res)) || {};
       const actions = [];
