@@ -35,7 +35,13 @@
         const sp = rand(3, big ? 11 : 7);
         this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(0, 3), max: rand(10, 22), color: i % 3 ? '#ffffff' : (accent || '#ff2a44'), size: rand(2, 4) });
       }
-      if (big) { this.screenFlash = 3; this.screenFlashColor = '#ffffff'; }
+      if (big) { this.screenFlash = 2; this.screenFlashColor = '#ffffff'; }
+    }
+
+    /** Counter hit: a gold double ring, distinct from normal impacts. */
+    counterFlash(x, z, h) {
+      this.add({ type: 'ring', x, z, h, max: 14, size: 70, color: '#e8c26a' });
+      this.add({ type: 'ring', x, z, h, max: 9, size: 40, color: '#fff3c4' });
     }
 
     blockSpark(x, z, h, dir) {
@@ -152,27 +158,36 @@
 
     draw(ctx, R) {
       // weapon trails: ribbons between blade base and tip
+      // The ribbon covers only the outer part of the blade and stays
+      // translucent, so it reads as motion without hiding the fighters.
+      const INNER = 0.45;
       for (const list of this.trails.values()) {
-        for (const off of [false, true]) {
-          const pts = list.filter((p) => !!p.off === off);
-          if (pts.length < 2) continue;
-          for (let i = 1; i < pts.length; i++) {
-            const a = pts[i - 1], b = pts[i];
+        for (let pass = 0; pass < 2; pass++) {
+          const off = pass === 1;
+          let a = null;
+          for (let i = 0; i < list.length; i++) {
+            const b = list[i];
+            if (!!b.off !== off) continue;
+            if (!a) { a = b; continue; }
             const ds = R.depthScale(b.z), gy = R.groundY(b.z);
             const smear = b.style === 'smear';
-            const alpha = (1 - b.age / 10) * (smear ? 0.45 : (b.heavy ? 0.85 : 0.65));
+            const alpha = (1 - b.age / 10) * (smear ? 0.32 : (b.heavy ? 0.5 : 0.38));
             ctx.globalAlpha = Math.max(0, alpha);
             ctx.fillStyle = b.color;
+            const aix = a.bx + (a.tx - a.bx) * INNER, aih = a.bh + (a.th - a.bh) * INNER;
+            const bix = b.bx + (b.tx - b.bx) * INNER, bih = b.bh + (b.th - b.bh) * INNER;
             ctx.beginPath();
-            ctx.moveTo(R.sx(a.bx), gy - a.bh * ds);
+            ctx.moveTo(R.sx(aix), gy - aih * ds);
             ctx.lineTo(R.sx(a.tx), gy - a.th * ds);
             ctx.lineTo(R.sx(b.tx), gy - b.th * ds);
-            ctx.lineTo(R.sx(b.bx), gy - b.bh * ds);
+            ctx.lineTo(R.sx(bix), gy - bih * ds);
             ctx.closePath(); ctx.fill();
             // bright cutting edge
+            ctx.globalAlpha = Math.max(0, (1 - b.age / 10) * 0.9);
             ctx.strokeStyle = smear ? 'rgba(255,255,255,0.7)' : '#ffffff';
             ctx.lineWidth = (b.heavy ? 3 : 2) * (b.width || 1);
             ctx.beginPath(); ctx.moveTo(R.sx(a.tx), gy - a.th * ds); ctx.lineTo(R.sx(b.tx), gy - b.th * ds); ctx.stroke();
+            a = b;
           }
         }
       }

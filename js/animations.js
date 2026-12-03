@@ -162,6 +162,11 @@
    * Shared animation library (weapon-independent movements).
    * Each function returns a partial pose or writes into `out`.
    * ------------------------------------------------------------------ */
+  // shared scratch poses (no allocations in the per-frame path)
+  const _getDown = {};
+  const KNEEL = Pose.make({ hx: -4, hy: -30, lean: 0.45, head: 0.1, fFx: 14, fFy: 0, fBx: -14, fBy: 0, hFx: 10, hFy: 30, hBx: 4, hBy: 30, w: 0.6, wB: 1.1 });
+  const TUCK = Pose.make({ hx: 0, hy: -18, lean: 1.0, head: 0.5, fFx: 12, fFy: -6, fBx: 4, fBy: -2, hFx: 10, hFy: 20, hBx: 8, hBy: 20, w: 0.9, wB: 1.2 });
+
   const Anim = {
     /** Idle: breathing, sway, weapon bob, occasional stance shift. */
     idle(guard, t, seed, out) {
@@ -233,16 +238,32 @@
       return out;
     },
 
-    hit(guard, t, heavy, out) {
+    /**
+     * Hit reaction. A sharp recoil that peaks early and recovers slowly.
+     * high = struck around the head (head snaps back), otherwise the body
+     * folds around the blow. Heavy hits stagger the whole stance.
+     */
+    hit(guard, t, heavy, out, high) {
       out = Pose.copy(guard, out);
-      const k = Math.sin(clamp(t, 0, 1) * Math.PI);
-      out.lean = guard.lean - (heavy ? 0.6 : 0.38) * k;
-      out.head = -0.5 * k;
-      out.hx = guard.hx - 5 * k;
+      const u = clamp(t, 0, 1);
+      const k = u < 0.18 ? REP.U.easeOutCubic(u / 0.18) : 1 - REP.U.easeInOutSine((u - 0.18) / 0.82);
+      const p = heavy ? 1.5 : 1;
+      if (high) {
+        out.lean = guard.lean - 0.42 * k * p;
+        out.head = -0.75 * k;
+        out.hx = guard.hx - 5 * k * p;
+      } else {
+        // doubled over: hips pushed back, chest and head forward
+        out.lean = guard.lean + 0.28 * k * (heavy ? 0.6 : 1) - (heavy ? 0.35 * k : 0);
+        out.head = 0.3 * k;
+        out.hx = guard.hx - 8 * k * p;
+        out.hy = guard.hy + 4 * k * p;
+      }
       out.hFx = guard.hFx - 10 * k; out.hFy = guard.hFy + 6 * k;
-      out.hBx = -14 * k; out.hBy = 10;
+      out.hBx = lerp(guard.hBx, -14, k); out.hBy = lerp(guard.hBy, 10, k);
       out.w = guard.w + 0.8 * k;
-      out.fFx = guard.fFx + 6 * k;
+      out.fFx = guard.fFx + 6 * k * p;
+      out.fBx = guard.fBx - 4 * k * (heavy ? 1.6 : 0.5);
       return out;
     },
 
@@ -264,14 +285,26 @@
     },
 
     getup(guard, t, out) {
-      const down = Anim.knockdown(guard, 1, {});
-      const kneel = Pose.make({
-        hx: -4, hy: -30, lean: 0.45, head: 0.1, fFx: 14, fFy: 0, fBx: -14, fBy: 0,
-        hFx: 10, hFy: 30, hBx: 4, hBy: 30, w: 0.6, wB: 1.1
-      });
+      const down = Anim.knockdown(guard, 1, _getDown);
       out = out || {};
-      if (t < 0.5) Pose.blend(down, kneel, REP.U.easeOutCubic(t / 0.5), out);
-      else Pose.blend(kneel, guard, REP.U.easeInOutSine((t - 0.5) / 0.5), out);
+      if (t < 0.5) Pose.blend(down, KNEEL, REP.U.easeInOutSine(t / 0.5), out);
+      else Pose.blend(KNEEL, guard, REP.U.easeInOutSine((t - 0.5) / 0.5), out);
+      return out;
+    },
+
+    /** Recovery roll: tuck from the floor, roll along the ground, rise into guard.
+     *  dir = +1 rolling forward, -1 backward (relative to facing). */
+    getupRoll(guard, t, dir, out) {
+      const down = Anim.knockdown(guard, 1, _getDown);
+      out = out || {};
+      if (t < 0.35) Pose.blend(down, TUCK, REP.U.easeInOutSine(t / 0.35), out);
+      else if (t < 0.7) {
+        Pose.copy(TUCK, out);
+        const r = (t - 0.35) / 0.35;
+        out.hy += Math.sin(r * Math.PI) * -6;           // body rolls over
+        out.lean = TUCK.lean + Math.sin(r * Math.PI * 2) * 0.25 * dir;
+      } else Pose.blend(KNEEL, guard, REP.U.easeInOutSine((t - 0.7) / 0.3), out);
+      if (t >= 0.52 && t < 0.7) Pose.blend(out, KNEEL, REP.U.easeInOutSine((t - 0.52) / 0.18), out);
       return out;
     },
 
