@@ -92,9 +92,10 @@
     newRound() {
       this.round++;
       const o = this.opts;
+      const diff = REP.AI && REP.AI.DIFFICULTY[o.difficulty || this.settings.difficulty];
       this.fighters = [
         new REP.Fighter(o.p1, 0, { ai: false }),
-        new REP.Fighter(o.p2, 1, { ai: true, hpMul: o.hpMul2 || 1 })
+        new REP.Fighter(o.p2, 1, { ai: true, hpMul: (o.hpMul2 || 1) * (diff ? diff.hp : 1) })
       ];
       this.sources = [REP.Input, this.makeAI(this.fighters[1], this.fighters[0])];
       this.timer = ROUND_TIME;

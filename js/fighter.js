@@ -189,6 +189,7 @@
 
     /* ------------------------------------------------------------ */
     startAttack(move, comboIndex) {
+      this.attackSerial = (this.attackSerial || 0) + 1;
       this.move = move;
       this.comboIndex = comboIndex;
       this.hitTargets.clear();
