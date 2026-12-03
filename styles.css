@@ -326,3 +326,45 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- In-game DOM overlay ---------- */
+.pause-btn {
+  position: absolute;
+  top: calc(66px + var(--safe-t)); left: 50%;
+  width: 40px; height: 32px; margin-left: -20px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  background: rgba(10, 10, 11, .7);
+  border: 1.5px solid rgba(242, 239, 233, .5);
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+.pause-btn span { width: 4px; height: 13px; background: var(--white); }
+.game-modal {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(5, 5, 6, .72);
+  -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+  animation: modal-in .25s var(--ease-snap) both;
+  padding: 16px;
+}
+@keyframes modal-in { from { opacity: 0; } }
+.modal-card {
+  min-width: min(360px, 90vw);
+  max-width: 560px;
+  padding: 22px 26px;
+  background: var(--ink);
+  border: 2px solid var(--white);
+  box-shadow: 8px 8px 0 var(--crimson);
+  text-align: center;
+  transform: skewX(-3deg);
+  animation: card-in .35s var(--ease-snap) both;
+}
+@keyframes card-in { from { transform: skewX(-3deg) translateY(20px) scale(.92); opacity: 0; } }
+.modal-card h3 {
+  margin: 0 0 14px; font-family: var(--display); font-weight: 400;
+  font-size: clamp(26px, 6vmin, 42px); letter-spacing: .06em; text-transform: uppercase;
+}
+.modal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.result-kicker { font-family: var(--display); letter-spacing: .4em; color: var(--crimson-hot); font-size: 14px; }
+.result.lose .result-kicker { color: var(--dim); }
+.result-msg { margin: -4px 0 16px; color: var(--bone); line-height: 1.45; }
+.result-msg b { color: var(--white); }
