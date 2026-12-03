@@ -1,5 +1,249 @@
-/* REPERCUSSION — effects (implemented in a later milestone) */
+/* REPERCUSSION — visual effects: impact flashes, sparks, dust, shockwaves,
+ * weapon trails, pop-up text and full-screen flashes.
+ * Effects live in world space (x, z, h = height) and are pooled lightly. */
 (function () {
   'use strict';
-  window.REP = window.REP || {};
+  const REP = window.REP = window.REP || {};
+  const { rand } = REP.U;
+
+  const MAX_PARTICLES = 220;
+
+  class Effects {
+    constructor() {
+      this.parts = [];
+      this.trails = new Map();   // fighter id → [{bx,bh,tx,th,z,age}]
+      this.texts = [];
+      this.screenFlash = 0;
+      this.screenFlashColor = '#ffffff';
+      this.lowQuality = false;
+    }
+
+    add(p) {
+      if (this.parts.length >= MAX_PARTICLES) this.parts.shift();
+      p.age = 0;
+      this.parts.push(p);
+      return p;
+    }
+
+    /* ------------ emitters ------------ */
+    impact(x, z, h, dir, big, accent) {
+      this.add({ type: 'flash', x, z, h, max: big ? 12 : 8, size: big ? 62 : 40, rot: rand(0, 6), color: '#ffffff', accent: accent || '#d0142c' });
+      this.add({ type: 'slash', x, z, h, max: big ? 10 : 7, size: big ? 90 : 60, rot: rand(-0.9, -0.3) * dir, color: accent || '#ff2a44' });
+      const n = this.lowQuality ? 6 : (big ? 16 : 9);
+      for (let i = 0; i < n; i++) {
+        const a = rand(-1.1, 1.1) + (dir > 0 ? 0 : Math.PI);
+        const sp = rand(3, big ? 11 : 7);
+        this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(0, 3), max: rand(10, 22), color: i % 3 ? '#ffffff' : (accent || '#ff2a44'), size: rand(2, 4) });
+      }
+      if (big) { this.screenFlash = 3; this.screenFlashColor = '#ffffff'; }
+    }
+
+    blockSpark(x, z, h, dir) {
+      this.add({ type: 'ring', x, z, h, max: 10, size: 26, color: '#cfe3ff', flat: false });
+      for (let i = 0; i < (this.lowQuality ? 5 : 10); i++) {
+        const a = rand(-0.8, 0.8) + (dir > 0 ? Math.PI : 0);
+        const sp = rand(3, 8);
+        this.add({ type: 'spark', x, z, h, vx: -Math.cos(a) * sp * -1, vh: -Math.sin(a) * sp + rand(1, 4), max: rand(8, 16), color: i % 2 ? '#ffe9a8' : '#ffffff', size: rand(1.5, 3) });
+      }
+    }
+
+    armorSpark(x, z, h) {
+      this.add({ type: 'ring', x, z, h, max: 12, size: 34, color: '#e8c26a' });
+      for (let i = 0; i < 8; i++) this.add({ type: 'spark', x, z, h, vx: rand(-5, 5), vh: rand(-2, 6), max: rand(8, 14), color: '#e8c26a', size: 2.5 });
+    }
+
+    guardBreak(x, z, h, dir) {
+      this.add({ type: 'flash', x, z, h, max: 14, size: 80, rot: 0, color: '#ffffff', accent: '#ff2a44' });
+      this.add({ type: 'ring', x, z, h, max: 16, size: 60, color: '#ff2a44' });
+      for (let i = 0; i < 14; i++) {
+        // shards of the broken guard
+        this.add({ type: 'shard', x, z, h, vx: rand(-6, 6) + dir * 3, vh: rand(1, 8), max: rand(20, 34), color: '#cfe3ff', size: rand(3, 6), rot: rand(0, 6), vr: rand(-0.3, 0.3) });
+      }
+      this.screenFlash = 4; this.screenFlashColor = '#ff2a44';
+    }
+
+    dust(x, z, n = 8, power = 1) {
+      if (this.lowQuality) n = Math.ceil(n / 2);
+      for (let i = 0; i < n; i++) {
+        this.add({ type: 'dust', x: x + rand(-14, 14), z: z + rand(-4, 4), h: rand(0, 6), vx: rand(-2.2, 2.2) * power, vh: rand(0.2, 1.4) * power, max: rand(22, 40), size: rand(6, 13) * power, color: 'rgba(200,190,180,' });
+      }
+    }
+
+    shockwave(x, z, power = 1) {
+      this.add({ type: 'ring', x, z, h: 0, max: 22, size: 110 * power, color: '#ff2a44', flat: true });
+      this.add({ type: 'ring', x, z, h: 0, max: 16, size: 70 * power, color: '#ffffff', flat: true });
+      this.dust(x, z, 16, 1.6 * power);
+      for (let i = 0; i < 10; i++) this.add({ type: 'shard', x: x + rand(-30, 30), z, h: 2, vx: rand(-4, 4), vh: rand(3, 9), max: rand(20, 30), color: '#3a3433', size: rand(3, 6), rot: rand(0, 6), vr: rand(-0.3, 0.3) });
+    }
+
+    /** Text pops above a fighter ("COUNTER", "GUARD BREAK", "3 HITS"). */
+    text(x, z, h, str, color, big) {
+      this.texts.push({ x, z, h, str, color: color || '#f2efe9', age: 0, max: 46, big: !!big });
+      if (this.texts.length > 6) this.texts.shift();
+    }
+
+    /** Record weapon trail points for a fighter mid-swing. */
+    recordTrail(f) {
+      let list = this.trails.get(f.id);
+      if (!list) { list = []; this.trails.set(f.id, list); }
+      const m = f.move;
+      const swinging = f.state === 'attack' && m && m.trail !== false && f.stateTime >= m.startup - 1 && f.stateTime <= m.startup + m.active + 2;
+      if (swinging) {
+        const j = f.joints, len = (f.weapon.length || 50) * f.scale;
+        const bx = j.hFx + j.wdx * len * 0.3, by = j.hFy + j.wdy * len * 0.3;
+        const tx = j.hFx + j.wdx * len, ty = j.hFy + j.wdy * len;
+        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: f.look.trail || f.look.accent });
+        if (f.weapon.grip === 'dual') {
+          const ox = j.hBx + j.wBdx * len, oy = j.hBy + j.wBdy * len;
+          list.push({ bx: f.x + j.hBx + j.wBdx * len * 0.3, bh: f.y - (j.hBy + j.wBdy * len * 0.3), tx: f.x + ox, th: f.y - oy, z: f.z, age: 0, heavy: false, color: f.look.trail || f.look.accent, off: true });
+        }
+      }
+      for (let i = list.length - 1; i >= 0; i--) if (++list[i].age > 7) list.splice(i, 1);
+    }
+
+    update(fighters) {
+      if (this.screenFlash > 0) this.screenFlash--;
+      for (const f of fighters) this.recordTrail(f);
+      for (let i = this.parts.length - 1; i >= 0; i--) {
+        const p = this.parts[i];
+        p.age++;
+        if (p.vx !== undefined) {
+          p.x += p.vx; p.h += p.vh;
+          if (p.type === 'spark' || p.type === 'shard') { p.vh -= 0.45; p.vx *= 0.96; if (p.h < 0) { p.h = 0; p.vh *= -0.3; p.vx *= 0.6; } }
+          else { p.vx *= 0.93; p.vh *= 0.95; }
+          if (p.vr) p.rot += p.vr;
+        }
+        if (p.age >= p.max) this.parts.splice(i, 1);
+      }
+      for (let i = this.texts.length - 1; i >= 0; i--) if (++this.texts[i].age > this.texts[i].max) this.texts.splice(i, 1);
+    }
+
+    /* ------------ drawing (logical stage space) ------------ */
+    pos(R, p) {
+      const ds = R.depthScale(p.z);
+      return { x: R.sx(p.x), y: R.groundY(p.z) - p.h * ds, ds };
+    }
+
+    drawBehind(ctx, R) {
+      for (const p of this.parts) {
+        if (p.type === 'ring' && p.flat) {
+          const q = this.pos(R, p), k = p.age / p.max;
+          ctx.strokeStyle = p.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 6 * (1 - k) + 1;
+          ctx.beginPath(); ctx.ellipse(q.x, q.y, p.size * (0.3 + k) * q.ds, p.size * 0.22 * (0.3 + k) * q.ds, 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (p.type === 'dust') {
+          const q = this.pos(R, p), k = p.age / p.max;
+          ctx.fillStyle = p.color + (0.35 * (1 - k)).toFixed(3) + ')';
+          ctx.beginPath(); ctx.arc(q.x, q.y, p.size * (0.6 + k * 0.9) * q.ds, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    draw(ctx, R) {
+      // weapon trails: ribbons between blade base and tip
+      for (const list of this.trails.values()) {
+        for (const off of [false, true]) {
+          const pts = list.filter((p) => !!p.off === off);
+          if (pts.length < 2) continue;
+          for (let i = 1; i < pts.length; i++) {
+            const a = pts[i - 1], b = pts[i];
+            const ds = R.depthScale(b.z), gy = R.groundY(b.z);
+            const alpha = (1 - b.age / 8) * (b.heavy ? 0.8 : 0.6);
+            ctx.globalAlpha = Math.max(0, alpha);
+            ctx.fillStyle = b.color;
+            ctx.beginPath();
+            ctx.moveTo(R.sx(a.bx), gy - a.bh * ds);
+            ctx.lineTo(R.sx(a.tx), gy - a.th * ds);
+            ctx.lineTo(R.sx(b.tx), gy - b.th * ds);
+            ctx.lineTo(R.sx(b.bx), gy - b.bh * ds);
+            ctx.closePath(); ctx.fill();
+            // bright cutting edge
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = b.heavy ? 3 : 2;
+            ctx.beginPath(); ctx.moveTo(R.sx(a.tx), gy - a.th * ds); ctx.lineTo(R.sx(b.tx), gy - b.th * ds); ctx.stroke();
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      for (const p of this.parts) {
+        const k = p.age / p.max;
+        if (p.type === 'spark') {
+          const q = this.pos(R, p);
+          ctx.strokeStyle = p.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = p.size * q.ds;
+          ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x - p.vx * 1.6, q.y + p.vh * 1.6); ctx.stroke();
+        } else if (p.type === 'shard') {
+          const q = this.pos(R, p);
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(p.rot);
+          ctx.globalAlpha = 1 - k * k; ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.moveTo(0, -p.size); ctx.lineTo(p.size * 0.7, p.size * 0.6); ctx.lineTo(-p.size * 0.6, p.size * 0.4); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        } else if (p.type === 'flash') {
+          const q = this.pos(R, p);
+          const s = p.size * (0.6 + k * 0.6) * q.ds;
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(p.rot);
+          ctx.globalAlpha = 1 - k;
+          // comic impact star: accent outer, white inner
+          for (const [col, mul] of [[p.accent, 1], [p.color, 0.62]]) {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            const n = 10;
+            for (let i = 0; i < n * 2; i++) {
+              const r = (i % 2 ? 0.38 : 1) * s * mul * (i % 4 === 0 ? 1.15 : 1);
+              const a = (i / (n * 2)) * Math.PI * 2;
+              ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+            }
+            ctx.closePath(); ctx.fill();
+          }
+          ctx.restore();
+        } else if (p.type === 'slash') {
+          const q = this.pos(R, p);
+          const len = p.size * q.ds * (k < 0.3 ? k / 0.3 : 1);
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(p.rot);
+          ctx.globalAlpha = 1 - k;
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(0, -4 * (1 - k) - 1); ctx.lineTo(len, 0); ctx.lineTo(0, 4 * (1 - k) + 1); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#fff';
+          ctx.beginPath(); ctx.moveTo(-len * 0.8, 0); ctx.lineTo(0, -1.5); ctx.lineTo(len * 0.8, 0); ctx.lineTo(0, 1.5); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        } else if (p.type === 'ring' && !p.flat) {
+          const q = this.pos(R, p);
+          ctx.strokeStyle = p.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 4 * (1 - k) + 1;
+          ctx.beginPath(); ctx.arc(q.x, q.y, p.size * (0.3 + k) * q.ds, 0, Math.PI * 2); ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // pop-up text
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const t of this.texts) {
+        const q = this.pos(R, t);
+        const k = t.age / t.max;
+        const s = t.age < 6 ? 0.6 + t.age / 6 * 0.6 : 1.2 - Math.min(0.2, (t.age - 6) / 20);
+        ctx.save();
+        ctx.translate(q.x, q.y - t.age * 0.8);
+        ctx.rotate(-0.08);
+        ctx.scale(s, s);
+        ctx.globalAlpha = k > 0.7 ? (1 - k) / 0.3 : 1;
+        ctx.font = `${t.big ? 30 : 22}px ${R.FONT}`;
+        ctx.lineWidth = 5; ctx.strokeStyle = '#050505'; ctx.lineJoin = 'round';
+        ctx.strokeText(t.str, 0, 0);
+        ctx.fillStyle = t.color; ctx.fillText(t.str, 0, 0);
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    drawScreen(ctx, R) {
+      if (this.screenFlash > 0) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = this.screenFlash * 0.07;
+        ctx.fillStyle = this.screenFlashColor;
+        ctx.fillRect(0, 0, R.canvas.width, R.canvas.height);
+        ctx.restore();
+      }
+    }
+  }
+
+  REP.Effects = Effects;
 })();

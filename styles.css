@@ -423,3 +423,5 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .tc-btn.pressed { background: var(--crimson); transform: scale(.92); border-color: var(--white); }
 .tc-heavy.pressed { background: var(--crimson-hot); }
 .tc-block.pressed { background: var(--white); color: var(--black); }
+.pause-keys { margin: -4px 0 16px; font-size: 13px; line-height: 1.7; color: var(--bone); letter-spacing: .03em; }
+.pause-keys b { color: var(--white); font-family: var(--display); font-weight: 400; letter-spacing: .08em; padding: 0 3px; border: 1px solid var(--line); }

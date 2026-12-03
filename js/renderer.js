@@ -325,7 +325,10 @@
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(ds, ds);
-      if (f.flash > 0) ctx.globalAlpha = 1;
+      if (f.bodyRot) {
+        const pivot = 55 * f.scale;
+        ctx.translate(0, -pivot); ctx.rotate(f.bodyRot); ctx.translate(0, pivot);
+      }
       drawStickFigure(ctx, f, this);
       ctx.restore();
     },
