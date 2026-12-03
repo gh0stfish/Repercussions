@@ -31,6 +31,8 @@
 
       this.state = 'idle';
       this.stateTime = 0;
+      this.staminaDelay = 0;
+      this.dashDir = 0;
       this.time = Math.random() * 10;
       this.seed = Math.random() * 6;
       this.walkPhase = 0;
@@ -53,30 +55,56 @@
 
     get grounded() { return this.y <= 0.001; }
 
-    /** Movement intent: {mx: -1..1, mz: -1..1, jump: bool}. */
+    get walkSpeed() { return 2.5 * (0.78 + (this.def.stats.mobility || 3) * 0.07); }
+
+    /** Movement intent: {mx: -1..1, mz: -1..1, jump: bool, dash: -1|0|1}. */
     applyMovement(intent, opponent) {
       const st = this.state;
       const canMove = st === 'idle' || st === 'walk';
-      const speed = 2.6 * (0.75 + (this.def.stats.mobility || 3) * 0.08);
+      const speed = this.walkSpeed;
       if (canMove) {
-        this.vx = intent.mx * speed;
-        this.vz = intent.mz * speed * 0.62;
-        if (intent.mx || intent.mz) this.setState('walk'); else this.setState('idle');
+        if (intent.dash && this.grounded && this.stamina >= 8) {
+          this.startDash(intent.dash);
+          return;
+        }
+        let mx = intent.mx, mz = intent.mz;
+        if (mx && mz) { mx *= 0.8; mz *= 0.8; }
+        this.vx = mx * speed;
+        this.vz = mz * speed * 0.7;
+        if (mx || mz) this.setState('walk'); else this.setState('idle');
         if (intent.jump && this.grounded) {
-          this.vy = 8.2;
-          this.vx = intent.mx * speed * 1.15;
+          this.vy = 8.4;
+          this.vx = intent.mx * speed * 1.25;
+          this.vz = intent.mz * speed * 0.5;
           this.setState('jump');
+          if (REP.Audio) REP.Audio.play('jump');
         }
       }
-      if (opponent && (st === 'idle' || st === 'walk')) {
-        this.facing = opponent.x >= this.x ? 1 : -1;
+      if (opponent && (st === 'idle' || st === 'walk' || st === 'block')) {
+        const dx = opponent.x - this.x;
+        if (Math.abs(dx) > 4) this.facing = dx > 0 ? 1 : -1;
       }
     }
 
+    /** Quick dash/step. Direction is screen-relative (-1 left, +1 right). */
+    startDash(dir) {
+      this.setState('dash');
+      this.dashDir = dir;
+      this.vx = dir * this.walkSpeed * 3.1;
+      this.vz = 0;
+      this.stamina = Math.max(0, this.stamina - 8);
+      this.staminaDelay = 30;
+      if (REP.Audio) REP.Audio.play('dash');
+    }
+
     physics() {
+      if (this.state === 'dash') {
+        this.vx *= 0.86;
+        if (this.stateTime >= 14) { this.vx = 0; this.setState('idle'); }
+      }
       this.x += this.vx;
       this.z += this.vz;
-      if (!this.grounded || this.vy > 0) {
+      if (this.y > 0 || this.vy > 0) {
         this.y += this.vy;
         this.vy -= 0.42;
         if (this.y <= 0) {
@@ -91,6 +119,8 @@
     update() {
       this.time += 1 / 60;
       this.stateTime++;
+      if (this.staminaDelay > 0) this.staminaDelay--;
+      else if (this.state !== 'block') this.stamina = Math.min(this.maxStamina, this.stamina + 0.35);
       this.physics();
       this.buildPose();
       this.solve();
@@ -100,12 +130,13 @@
       const t = this.time, g = this.guard, out = this._target;
       switch (this.state) {
         case 'walk': {
-          const sp = Math.min(1, Math.hypot(this.vx, this.vz) / 2.6);
+          const sp = Math.min(1, Math.hypot(this.vx, this.vz) / this.walkSpeed);
           const dir = Math.sign(this.vx * this.facing) || 0;
           this.walkPhase += 0.2 * sp + 0.02;
-          Anim.walk(g, this.walkPhase, Math.max(0.5, sp), dir, out);
+          Anim.walk(g, this.walkPhase, Math.max(0.55, sp), dir, out);
           break;
         }
+        case 'dash': Anim.dash(g, Math.sign(this.dashDir * this.facing), out); break;
         case 'jump': Anim.jump(g, this.vy, out); break;
         default: Anim.idle(g, t, this.seed, out);
       }

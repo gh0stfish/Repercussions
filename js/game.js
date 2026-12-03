@@ -6,6 +6,7 @@
 
   const STEP = 1000 / 60;
   const ROUND_TIME = 99;
+  const IDLE_INTENT = { mx: 0, mz: 0, jump: false, dash: 0, block: false };
 
   const Game = {
     canvas: null,
@@ -45,6 +46,7 @@
       this.round = 0;
       this.matchOver = false;
       this.buildOverlay();
+      REP.Input.mount();
       this.newRound();
       this.running = true;
       this.paused = false;
@@ -70,6 +72,7 @@
     stop() {
       this.running = false;
       cancelAnimationFrame(this.raf);
+      REP.Input.unmount();
       document.getElementById('game-overlay').innerHTML = '';
       document.getElementById('hud').innerHTML = '';
     },
@@ -114,9 +117,13 @@
         }
       }
 
+      REP.Input.tick();
+      const live = this.phase === 'fight';
+      const playerIntent = live ? REP.Input.intent() : IDLE_INTENT;
+      if (!live) REP.Input.clearBuffer();
       for (const f of this.fighters) {
         const opp = f === a ? b : a;
-        f.applyMovement({ mx: 0, mz: 0, jump: false }, opp);
+        f.applyMovement(f.isAI ? IDLE_INTENT : playerIntent, opp);
         f.update();
       }
       REP.Renderer.updateCamera(this.fighters);

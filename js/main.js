@@ -103,6 +103,7 @@
     document.addEventListener('gesturestart', (e) => e.preventDefault());
     document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
 
+    REP.Input.init();
     REP.Game.init();
     MenuFx.init();
     MenuFx.start();
