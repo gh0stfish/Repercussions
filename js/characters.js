@@ -16,6 +16,7 @@
         head: 'plain', accessories: ['topknot', 'scarf'],
         metal: '#e9edf2', metalDark: '#6f7680', handle: '#2a1416', glint: '#ffffff'
       },
+      traits: [],
       stance: 'light'
     },
     warden: {
@@ -29,6 +30,7 @@
         head: 'helm', accessories: ['pauldron', 'belt'],
         metal: '#9aa0a8', metalDark: '#3d4148', handle: '#3b2a1c', glint: '#dfe4ea'
       },
+      traits: ['heavyweight'],
       stance: 'heavy'
     }
   };

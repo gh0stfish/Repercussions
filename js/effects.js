@@ -87,18 +87,24 @@
       let list = this.trails.get(f.id);
       if (!list) { list = []; this.trails.set(f.id, list); }
       const m = f.move;
-      const swinging = f.state === 'attack' && m && m.trail !== false && f.stateTime >= m.startup - 1 && f.stateTime <= m.startup + m.active + 2;
+      const swinging = f.state === 'attack' && m && m.trail !== false && f.stateTime >= m.swingStart && f.stateTime <= m.startup + m.active + 1;
       if (swinging) {
         const j = f.joints, len = (f.weapon.length || 50) * f.scale;
-        const bx = j.hFx + j.wdx * len * 0.3, by = j.hFy + j.wdy * len * 0.3;
-        const tx = j.hFx + j.wdx * len, ty = j.hFy + j.wdy * len;
-        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: f.look.trail || f.look.accent });
+        const tr = f.weapon.trail;
+        const baseK = tr.style === 'smear' ? 0.62 : 0.3;
+        const bx = j.hFx + j.wdx * len * baseK, by = j.hFy + j.wdy * len * baseK;
+        const ext = tr.style === 'smear' ? 1.12 : 1;
+        const tx = j.hFx + j.wdx * len * ext, ty = j.hFy + j.wdy * len * ext;
+        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: tr.color || f.look.accent, style: tr.style, width: tr.width });
+        if (tr.embers && !this.lowQuality && Math.random() < (m.kind === 'heavy' ? 0.9 : 0.45)) {
+          this.add({ type: 'spark', x: f.x + tx, z: f.z, h: f.y - ty, vx: -j.wdx * 1.5 + rand(-1, 1), vh: rand(0, 2), max: rand(10, 18), color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd27a', size: rand(1.5, 2.6) });
+        }
         if (f.weapon.grip === 'dual') {
           const ox = j.hBx + j.wBdx * len, oy = j.hBy + j.wBdy * len;
           list.push({ bx: f.x + j.hBx + j.wBdx * len * 0.3, bh: f.y - (j.hBy + j.wBdy * len * 0.3), tx: f.x + ox, th: f.y - oy, z: f.z, age: 0, heavy: false, color: f.look.trail || f.look.accent, off: true });
         }
       }
-      for (let i = list.length - 1; i >= 0; i--) if (++list[i].age > 7) list.splice(i, 1);
+      for (let i = list.length - 1; i >= 0; i--) if (++list[i].age > 9) list.splice(i, 1);
     }
 
     update(fighters) {
@@ -148,7 +154,8 @@
           for (let i = 1; i < pts.length; i++) {
             const a = pts[i - 1], b = pts[i];
             const ds = R.depthScale(b.z), gy = R.groundY(b.z);
-            const alpha = (1 - b.age / 8) * (b.heavy ? 0.8 : 0.6);
+            const smear = b.style === 'smear';
+            const alpha = (1 - b.age / 10) * (smear ? 0.45 : (b.heavy ? 0.85 : 0.65));
             ctx.globalAlpha = Math.max(0, alpha);
             ctx.fillStyle = b.color;
             ctx.beginPath();
@@ -158,7 +165,8 @@
             ctx.lineTo(R.sx(b.bx), gy - b.bh * ds);
             ctx.closePath(); ctx.fill();
             // bright cutting edge
-            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = b.heavy ? 3 : 2;
+            ctx.strokeStyle = smear ? 'rgba(255,255,255,0.7)' : '#ffffff';
+            ctx.lineWidth = (b.heavy ? 3 : 2) * (b.width || 1);
             ctx.beginPath(); ctx.moveTo(R.sx(a.tx), gy - a.th * ds); ctx.lineTo(R.sx(b.tx), gy - b.th * ds); ctx.stroke();
           }
         }

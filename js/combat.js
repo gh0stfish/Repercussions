@@ -10,7 +10,14 @@
   const HURT_HALF_W = 14;   // body units
   const HURT_DEPTH = 10;
 
+  /** Weapon specials + character traits of a fighter. */
+  function has(f, special) {
+    return f.weapon.specials.includes(special) || (f.def.traits && f.def.traits.includes(special));
+  }
+
   const Combat = {
+    has,
+
     /** World-space hitbox of the fighter's current move (or null). */
     hitbox(f) {
       const m = f.move;
@@ -106,19 +113,32 @@
 
       const counter = def.state === 'attack' && def.phase === 'startup';
       const scaling = Math.max(0.45, 1 - def.comboTaken * 0.12);
-      const dmg = Math.max(1, Math.round(move.damage * scaling * (counter ? 1.25 : 1)));
+      let mul = 1;
+      if (counter) mul *= has(att, 'precision') ? 1.6 : 1.25;
+      // Precision: landing with the last 20% of the blade is a clean hit.
+      let clean = false;
+      if (has(att, 'precision') && !counter) {
+        const tipDist = Math.abs(def.x - att.x) / (move.hitbox.x1 * att.scale);
+        if (tipDist > 0.72) { clean = true; mul *= 1.15; }
+      }
+      const dmg = Math.max(1, Math.round(move.damage * scaling * mul));
       def.hp = Math.max(0, def.hp - dmg);
       def.comboTaken++;
       att.moveHit = true;
       game.registerHit(att, def, dmg);
-      if (counter) game.popText(def, 'COUNTER', '#e8c26a');
+      if (counter) game.popText(def, has(att, 'precision') ? 'PRECISION COUNTER' : 'COUNTER', '#e8c26a');
+      else if (clean) game.popText(def, 'CLEAN', '#f2efe9');
+      // Heavyweight: shrugs off knockback, recovers sooner from light hits.
+      const heavyweight = has(def, 'heavyweight');
+      const kb = move.knockback * (heavyweight ? 0.65 : 1);
+      const stun = Math.round(move.stun * (heavyweight && move.kind === 'light' ? 0.78 : 1));
 
       if (def.hp <= 0) {
         this.kill(att, def, move, game);
-      } else if (move.knockdown || !def.grounded || def.comboTaken >= 7) {
-        def.knockDown(att.facing * move.knockback, move.lift || 4);
+      } else if (move.knockdown || !def.grounded || def.comboTaken >= (heavyweight ? 5 : 7)) {
+        def.knockDown(att.facing * kb, move.lift || 4);
       } else {
-        def.takeHit(move.stun, att.facing * move.knockback, move.kind === 'heavy');
+        def.takeHit(stun, att.facing * kb, move.kind === 'heavy');
       }
 
       game.hitstop = Math.max(game.hitstop, move.hitstop + (counter ? 3 : 0));

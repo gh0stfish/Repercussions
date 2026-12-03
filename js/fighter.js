@@ -179,7 +179,7 @@
       this.vz = mz * speed * 0.7;
       if (mx || mz) this.setState('walk'); else this.setState('idle');
       if (it.jump && this.grounded) {
-        this.vy = 8.4;
+        this.vy = 7.4 + (this.def.stats.mobility || 3) * 0.3;
         this.vx = it.mx * speed * 1.25;
         this.vz = it.mz * speed * 0.5;
         this.setState('jump');
@@ -212,7 +212,7 @@
     startDash(dir) {
       this.setState('dash');
       this.dashDir = dir;
-      this.vx = dir * this.walkSpeed * 3.1;
+      this.vx = dir * this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16);
       this.vz = 0;
       this.stamina = Math.max(0, this.stamina - 8);
       this.staminaDelay = 30;
