@@ -85,7 +85,7 @@
           att.moveHit = true;
           return;
         }
-        def.stamina = Math.max(0, def.stamina - move.guardDamage);
+        def.stamina = Math.max(0, def.stamina - move.guardDamage * (has(def, 'collector') ? 0.7 : 1));
         def.staminaDelay = 45;
         def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.12)); // chip damage
         def.takeBlock(move.blockstun, att.facing * move.knockback * 0.55);
@@ -126,6 +126,8 @@
       def.comboTaken++;
       att.moveHit = true;
       game.registerHit(att, def, dmg);
+      if (has(att, 'lifesteal') || has(att, 'collector')) att.hp = Math.min(att.maxHp, att.hp + Math.round(dmg * 0.2));
+      if (has(att, 'bleed') && (clean || counter || move.kind === 'heavy' || move.comboIndex >= 2)) def.bleed = 70;
       if (counter) game.popText(def, has(att, 'precision') ? 'PRECISION COUNTER' : 'COUNTER', '#e8c26a');
       else if (clean) game.popText(def, 'CLEAN', '#f2efe9');
       // Heavyweight: shrugs off knockback, recovers sooner from light hits.

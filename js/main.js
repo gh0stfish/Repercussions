@@ -25,6 +25,7 @@
     _show(name, opts) {
       const prev = this.current;
       if (prev === 'game' && REP.Game) REP.Game.stop();
+      if (REP.Screens && REP.Screens.Portraits) REP.Screens.Portraits.clear();
       document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.dataset.screen === name));
       this.current = name;
       document.body.classList.toggle('in-game', name === 'game');

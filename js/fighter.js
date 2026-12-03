@@ -72,6 +72,8 @@
       this.grabbedBy = null;
       this.lastHitHeavy = false;
       this.bodyRot = 0;
+      this.bleed = 0;
+      this.swift = this.weapon.specials.includes('swift');
 
       this.time = Math.random() * 10;
       this.seed = Math.random() * 6;
@@ -215,7 +217,7 @@
       this.dashDir = dir;
       this.vx = dir * this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16);
       this.vz = 0;
-      this.stamina = Math.max(0, this.stamina - 8);
+      this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8));
       this.staminaDelay = 30;
       this.sfx('dash');
     }
@@ -284,12 +286,25 @@
       if (this.guardBroken > 0) this.guardBroken--;
       if (this.staminaDelay > 0) this.staminaDelay--;
       else if (this.state === 'block') this.stamina = Math.max(0, this.stamina - 0.04);
-      else this.stamina = Math.min(this.maxStamina, this.stamina + 0.4);
+      else this.stamina = Math.min(this.maxStamina, this.stamina + (this.swift ? 0.56 : 0.4));
+      // bleeding wounds drain a little health (never lethal)
+      if (this.bleed > 0) {
+        this.bleed--;
+        if (this.hp > 1 && this.bleed % 4 === 0) this.hp -= 1;
+        if (this.bleed % 9 === 0 && REP.Game.effects) REP.Game.effects.drip(this);
+      }
       // health "ghost" drains slowly behind real damage
       if (this.hpGhost > this.hp) this.hpGhost = Math.max(this.hp, this.hpGhost - this.maxHp * 0.004);
       else this.hpGhost = this.hp;
 
       this.updateState();
+      // Chain weapons extend while swinging and go slack otherwise.
+      let ext = 0;
+      if (this.state === 'attack' && this.move) {
+        const m = this.move, t = this.stateTime;
+        if (t >= m.swingStart && t <= m.startup + m.active + 4) ext = 1;
+      }
+      this.extend = (this.extend || 0) + (ext - (this.extend || 0)) * (ext ? 0.6 : 0.15);
       if (this.state !== 'thrown') this.physics();
       this.buildPose();
       this.solve();

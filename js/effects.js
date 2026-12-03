@@ -62,6 +62,11 @@
       this.screenFlash = 4; this.screenFlashColor = '#ff2a44';
     }
 
+    /** Blood-red droplet from a bleeding fighter. */
+    drip(f) {
+      this.add({ type: 'spark', x: f.x + rand(-8, 8), z: f.z, h: f.y + f.height * rand(0.4, 0.75), vx: rand(-0.6, 0.6), vh: rand(0, 1.2), max: 26, color: '#d0142c', size: 2.6 });
+    }
+
     dust(x, z, n = 8, power = 1) {
       if (this.lowQuality) n = Math.ceil(n / 2);
       for (let i = 0; i < n; i++) {
