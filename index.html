@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#0a0a0b">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="REPERCUSSION — A Stick Figure Fighting Game">
+  <title>REPERCUSSION — A Stick Figure Fighting Game</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+
+    <!-- ============ MAIN MENU ============ -->
+    <section class="screen active" id="screen-menu" data-screen="menu">
+      <div class="menu-bg">
+        <div class="halftone"></div>
+        <div class="menu-slash"></div>
+        <canvas id="menu-canvas" aria-hidden="true"></canvas>
+      </div>
+      <div class="menu-layout">
+        <header class="logo" aria-label="Repercussion">
+          <div class="logo-kicker">VHARZUN THE COLLECTOR AWAITS</div>
+          <h1 class="logo-title" data-text="REPERCUSSION">REPERCUSSION</h1>
+          <div class="logo-cut"></div>
+          <div class="logo-sub">A Stick Figure Fighting Game</div>
+        </header>
+        <nav class="menu-nav">
+          <button class="menu-btn" data-nav="campaign"><span class="mb-num">01</span><span class="mb-label">Campaign</span></button>
+          <button class="menu-btn" data-nav="versus"><span class="mb-num">02</span><span class="mb-label">Versus</span></button>
+          <button class="menu-btn" data-nav="collection"><span class="mb-num">03</span><span class="mb-label">Character Collection</span></button>
+          <button class="menu-btn" data-nav="settings"><span class="mb-num">04</span><span class="mb-label">Settings</span></button>
+        </nav>
+      </div>
+      <div class="menu-footer">Every blow has a repercussion.</div>
+    </section>
+
+    <!-- ============ CAMPAIGN ============ -->
+    <section class="screen" id="screen-campaign" data-screen="campaign">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="menu" aria-label="Back">&#8592;</button>
+        <h2>Campaign</h2>
+      </header>
+      <div class="screen-body" id="campaign-body"></div>
+    </section>
+
+    <!-- ============ VERSUS ============ -->
+    <section class="screen" id="screen-versus" data-screen="versus">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="menu" aria-label="Back">&#8592;</button>
+        <h2>Versus</h2>
+      </header>
+      <div class="screen-body" id="versus-body"></div>
+    </section>
+
+    <!-- ============ COLLECTION ============ -->
+    <section class="screen" id="screen-collection" data-screen="collection">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="menu" aria-label="Back">&#8592;</button>
+        <h2>Character Collection</h2>
+      </header>
+      <div class="screen-body" id="collection-body"></div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section class="screen" id="screen-settings" data-screen="settings">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="menu" aria-label="Back">&#8592;</button>
+        <h2>Settings</h2>
+      </header>
+      <div class="screen-body" id="settings-body"></div>
+    </section>
+
+    <!-- ============ GAME ============ -->
+    <section class="screen" id="screen-game" data-screen="game">
+      <canvas id="game-canvas"></canvas>
+      <div id="hud"></div>
+      <div id="touch-controls"></div>
+      <div id="game-overlay"></div>
+    </section>
+
+  </div>
+
+  <!-- Rotate device overlay (portrait phones during gameplay) -->
+  <div id="rotate-overlay" aria-live="polite">
+    <div class="rotate-card">
+      <div class="rotate-phone"><div class="rotate-figure"></div></div>
+      <h3>Rotate your device</h3>
+      <p>REPERCUSSION is fought in landscape.</p>
+    </div>
+  </div>
+
+  <div id="transition-wipe" aria-hidden="true"></div>
+
+  <script src="js/utils.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/animations.js"></script>
+  <script src="js/fighter.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/combat.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/campaign.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/screens.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
