@@ -181,17 +181,43 @@
     groundY(z) { return FLOOR_BACK + (FLOOR_FRONT - FLOOR_BACK) * (z / REP.ARENA.depth); },
     sx(x) { return x - this.camX + this.viewW / 2; },
 
+    /* The camera is simulated per step (camSim) and drawn interpolated (camX). */
+    camSim: 700, camPrev: 700,
+    resetCamera(x) { this.camX = this.camSim = this.camPrev = x; },
+    snapshotCamera() { this.camPrev = this.camSim; },
+
     updateCamera(fighters) {
       let mid = 700;
       if (fighters && fighters.length) mid = (fighters[0].x + fighters[1].x) / 2;
       const half = this.viewW / 2;
       const target = clamp(mid, half, REP.ARENA.width - half);
-      this.camX = this.viewW >= REP.ARENA.width ? REP.ARENA.width / 2 : lerp(this.camX, target, 0.12);
+      this.camSim = this.viewW >= REP.ARENA.width ? REP.ARENA.width / 2 : lerp(this.camSim, target, 0.12);
     },
 
     addShake(amount) {
       if (REP.Storage && !REP.Game.settings.screenShake) return;
-      this.shake = Math.max(this.shake, amount);
+      // capped so the fight always stays readable
+      this.shake = Math.min(14, Math.max(this.shake, amount));
+    },
+
+    /**
+     * Interpolated view of a fighter for drawing: shares everything with the
+     * fighter (prototype) but has its own position, pose and joints, blended
+     * between the previous and current simulation step. Allocated once.
+     */
+    view(f, a) {
+      let v = f._view;
+      if (!v) { v = f._view = Object.create(f); v.joints = {}; v.pose = REP.Pose.make(); }
+      const p = f.prev;
+      v.x = p.x + (f.x - p.x) * a;
+      v.y = p.y + (f.y - p.y) * a;
+      v.z = p.z + (f.z - p.z) * a;
+      v.bodyRot = p.bodyRot + (f.bodyRot - p.bodyRot) * a;
+      REP.Pose.blend(p.pose, f.pose, a, v.pose);
+      REP.solvePose(v.pose, f.facing, f.scale, f.weapon.grip, f.weapon.gripSep || 10, v.joints);
+      // victim shudder during hit-stop
+      if (f.hitShake > 0) v.x += ((f.hitShake & 1) ? 1 : -1) * Math.min(4, 1 + f.hitShake * 0.35);
+      return v;
     },
 
     /* ---------- background ---------- */
@@ -488,11 +514,23 @@
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
 
+      // Shake decays in real time (same feel at 60, 120 or 144 Hz) and picks a
+      // new offset at most 60 times a second.
+      const now = performance.now();
+      const dt = Math.min(100, now - (this._lastRender || now));
+      this._lastRender = now;
+      this._shakeAcc = (this._shakeAcc || 0) + dt;
       if (this.shake > 0.1) {
-        this.shakeX = (Math.random() - 0.5) * this.shake * 2;
-        this.shakeY = (Math.random() - 0.5) * this.shake * 2;
-        this.shake *= 0.86;
+        if (this._shakeAcc >= 16) {
+          this._shakeAcc = 0;
+          this.shakeX = (Math.random() - 0.5) * this.shake * 2;
+          this.shakeY = (Math.random() - 0.5) * this.shake * 2;
+        }
+        this.shake *= Math.pow(0.86, dt / 16.667);
       } else { this.shake = 0; this.shakeX = this.shakeY = 0; }
+
+      const a = game.alpha === undefined ? 1 : game.alpha;
+      this.camX = this.camPrev + (this.camSim - this.camPrev) * a;
 
       this.drawBackground(ctx);
       this.drawFloor(ctx);
@@ -500,7 +538,10 @@
       ctx.save();
       ctx.setTransform(k, 0, 0, k, this.shakeX * k, (this.offY + this.shakeY) * k);
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      const fs = game.fighters.slice().sort((a, b) => a.z - b.z);
+      const fs = this._drawList || (this._drawList = []);
+      fs.length = 0;
+      for (let i = 0; i < game.fighters.length; i++) fs.push(this.view(game.fighters[i], a));
+      if (fs.length === 2 && fs[0].z > fs[1].z) { const t = fs[0]; fs[0] = fs[1]; fs[1] = t; }
       for (const f of fs) this.drawShadow(ctx, f);
       if (game.effects) game.effects.drawBehind(ctx, this);
       for (const f of fs) this.drawFighter(ctx, f);

@@ -9,6 +9,7 @@
   const IDLE_INTENT = { mx: 0, mz: 0, jump: false, dash: 0, block: false };
 
   /** Input source that never does anything (intro, round end, training dummy). */
+  const NO_FIGHTERS = [];
   const NULL_SOURCE = { intent: () => IDLE_INTENT, consume: () => false, peek: () => false };
 
   const Game = {
@@ -75,6 +76,10 @@
           while (this.acc >= STEP && steps < 5) { this.step(); this.acc -= STEP; steps++; }
           if (steps === 5) this.acc = 0;
         }
+        // Fraction of the way to the next simulation step: the renderer draws
+        // fighters between their last two states so motion stays smooth on
+        // any refresh rate and in slow motion.
+        this.alpha = this.paused ? 1 : Math.min(1, this.acc / STEP);
         REP.Renderer.render(this);
       };
       this.raf = requestAnimationFrame(loop);
@@ -107,7 +112,8 @@
       this.phase = 'intro';
       this.phaseTime = 0;
       this.announce(`ROUND ${this.round}`, 60, { sub: this.round === 1 ? (o.title || REP.Renderer.arena.name).toUpperCase() : (this.round === 3 ? 'FINAL ROUND' : null) });
-      REP.Renderer.camX = 700;
+      REP.Renderer.resetCamera(700);
+      this.alpha = 1;
       if (REP.Audio && REP.Audio.play) REP.Audio.play('round');
     },
 
@@ -153,14 +159,20 @@
       }
       if (this.combo.timer > 0) this.combo.timer--;
 
-      REP.Input.tick();
+      for (let i = 0; i < this.fighters.length; i++) this.fighters[i].snapshot();
+      REP.Renderer.snapshotCamera();
       // Hit-stop: freeze the fighters for a few frames to sell the impact.
+      // It always counts down, and the combat code caps it, so it can never
+      // freeze the game. Input buffers are not aged while frozen.
       if (this.hitstop > 0) {
         this.hitstop--;
-        this.effects.update([]);
+        for (let i = 0; i < this.fighters.length; i++) if (this.fighters[i].hitShake > 0) this.fighters[i].hitShake--;
+        this.effects.update(NO_FIGHTERS);
         REP.Renderer.updateAmbient();
         return;
       }
+      REP.Input.tick();
+      for (let i = 0; i < this.fighters.length; i++) this.fighters[i].hitShake = 0;
 
       if (this.phase === 'intro') {
         if (this.phaseTime === 62) { this.announce('FIGHT!', 40, { burst: true, size: 110 }); if (REP.Audio && REP.Audio.play) REP.Audio.play('fight'); }

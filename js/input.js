@@ -33,6 +33,9 @@
     lastTap: {},           // dir → time of last press (double-tap detection)
     pendingJump: false,
     pendingDash: 0,
+    jumpFrame: -99,        // frame the jump / dash was requested (buffered like attacks)
+    dashFrame: -99,
+    _intent: { mx: 0, mz: 0, jump: false, dash: 0, block: false },
     padPointers: new Map(),  // pointerId → set of dirs
     btnPointers: new Map(),  // pointerId → action
     touchUI: null,
@@ -97,8 +100,17 @@
       if (this.touchUI) this.touchUI.querySelectorAll('.pressed').forEach((n) => n.classList.remove('pressed'));
     },
 
-    /** Called once per simulation step. */
-    tick() { this.frame++; this.buffer = this.buffer.filter((b) => this.frame - b.frame <= BUFFER_FRAMES); },
+    /** Called once per simulation step (not during hit-stop, so presses made
+     *  during an impact freeze are still waiting when the action resumes). */
+    tick() {
+      this.frame++;
+      const buf = this.buffer;
+      let w = 0;
+      for (let i = 0; i < buf.length; i++) if (this.frame - buf[i].frame <= BUFFER_FRAMES) buf[w++] = buf[i];
+      buf.length = w;
+      if (this.pendingJump) { this.jumpFrame = this.frame; this.pendingJump = false; }
+      if (this.pendingDash) { this.dashFrame = this.frame; this.dashDir = this.pendingDash; this.pendingDash = 0; }
+    },
 
     /** Consume the oldest buffered press of an action (input buffering). */
     consume(action) {
@@ -109,22 +121,26 @@
     },
     peek(action) { return this.buffer.some((b) => b.action === action); },
 
-    /** Movement intent for the player's fighter. */
+    /** Movement intent for the player's fighter. Jump and dash stay requested
+     *  for the buffer window until the fighter uses them (ack), so a jump or
+     *  dash pressed during an attack's recovery still happens. */
     intent() {
-      const h = this.held;
-      const it = {
-        mx: (h.right ? 1 : 0) - (h.left ? 1 : 0),
-        mz: (h.down ? 1 : 0) - (h.up ? 1 : 0),
-        jump: this.pendingJump,
-        dash: this.pendingDash,
-        block: h.block
-      };
-      this.pendingJump = false;
-      this.pendingDash = 0;
+      const h = this.held, it = this._intent;
+      it.mx = (h.right ? 1 : 0) - (h.left ? 1 : 0);
+      it.mz = (h.down ? 1 : 0) - (h.up ? 1 : 0);
+      it.jump = this.pendingJump || this.frame - this.jumpFrame <= BUFFER_FRAMES;
+      it.dash = this.pendingDash || (this.frame - this.dashFrame <= BUFFER_FRAMES ? this.dashDir : 0);
+      it.block = h.block;
       return it;
     },
 
-    clearBuffer() { this.buffer.length = 0; this.pendingJump = false; this.pendingDash = 0; },
+    /** The fighter used the buffered jump / dash. */
+    ack(kind) {
+      if (kind === 'jump') { this.jumpFrame = -99; this.pendingJump = false; }
+      if (kind === 'dash') { this.dashFrame = -99; this.pendingDash = 0; }
+    },
+
+    clearBuffer() { this.buffer.length = 0; this.pendingJump = false; this.pendingDash = 0; this.jumpFrame = this.dashFrame = -99; },
 
     /* ---------------- touch controls ---------------- */
     mount() {

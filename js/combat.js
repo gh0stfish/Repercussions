@@ -9,6 +9,11 @@
 
   const HURT_HALF_W = 14;   // body units
   const HURT_DEPTH = 10;
+  const MAX_HITSTOP = 20;
+
+  // Reused boxes: resolution runs every step, so avoid allocating.
+  const HB = [{}, {}];
+  const HU = [{}, {}];
 
   /** Weapon specials + character traits of a fighter. */
   function has(f, special) {
@@ -19,46 +24,66 @@
     has,
 
     /** World-space hitbox of the fighter's current move (or null). */
-    hitbox(f) {
+    hitbox(f, out) {
       const m = f.move;
       if (!m || f.state !== 'attack') return null;
       const hb = m.hitbox, s = f.scale;
       const xa = f.x + f.facing * hb.x0 * s, xb = f.x + f.facing * hb.x1 * s;
-      return {
-        x0: Math.min(xa, xb), x1: Math.max(xa, xb),
-        y0: f.y + hb.y0 * s, y1: f.y + hb.y1 * s,
-        z: f.z, depth: hb.depth
-      };
+      out = out || {};
+      out.x0 = Math.min(xa, xb); out.x1 = Math.max(xa, xb);
+      out.y0 = f.y + hb.y0 * s; out.y1 = f.y + hb.y1 * s;
+      out.z = f.z; out.depth = hb.depth;
+      return out;
     },
 
-    hurtbox(f) {
+    hurtbox(f, out) {
       const s = f.scale;
-      return { x0: f.x - HURT_HALF_W * s, x1: f.x + HURT_HALF_W * s, y0: f.y, y1: f.y + f.height, z: f.z, depth: HURT_DEPTH };
+      out = out || {};
+      out.x0 = f.x - HURT_HALF_W * s; out.x1 = f.x + HURT_HALF_W * s;
+      out.y0 = f.y; out.y1 = f.y + f.height; out.z = f.z; out.depth = HURT_DEPTH;
+      return out;
     },
 
     overlap(a, b) {
       return a.x0 <= b.x1 && a.x1 >= b.x0 && a.y0 <= b.y1 && a.y1 >= b.y0 && Math.abs(a.z - b.z) <= a.depth + b.depth;
     },
 
+    /**
+     * Both fighters' hits are detected first and applied afterwards, so two
+     * swings connecting on the same frame trade instead of the first fighter
+     * in the list always winning.
+     */
     resolve(game) {
       const [a, b] = game.fighters;
-      this.check(a, b, game);
-      this.check(b, a, game);
+      const hitA = this.detect(a, b, 0), hitB = this.detect(b, a, 1);
+      const moveA = hitA && a.move, moveB = hitB && b.move;
+      if (hitA) this.applyHit(a, b, moveA, game, HB[0]);
+      if (hitB) this.applyHit(b, a, moveB, game, HB[1]);
+      this.grabCheck(a, b, game);
+      this.grabCheck(b, a, game);
       this.separate(a, b);
+      if (game.hitstop > MAX_HITSTOP) game.hitstop = MAX_HITSTOP;
     },
 
-    check(att, def, game) {
-      if (att.state === 'attack' && att.phase === 'active' && !att.hitTargets.has(def.id)) {
-        const hb = this.hitbox(att);
-        if (hb && this.overlap(hb, this.hurtbox(def))) {
-          att.hitTargets.add(def.id);  // one hit per target per swing
-          this.applyHit(att, def, att.move, game, hb);
-        }
-      }
+    detect(att, def, i) {
+      if (att.state !== 'attack' || att.phase !== 'active' || att.hitTargets.has(def.id)) return false;
+      const hb = this.hitbox(att, HB[i]);
+      if (!hb || !this.overlap(hb, this.hurtbox(def, HU[i]))) return false;
+      att.hitTargets.add(def.id);  // one hit per target per swing
+      return true;
+    },
+
+    grabCheck(att, def, game) {
       if (att.state === 'grab' && !att.moveHit) {
         const t = att.stateTime, G = REP.GRAB;
         if (t > G.startup && t <= G.startup + G.active) this.tryGrab(att, def, game);
       }
+    },
+
+    /** Kept for compatibility: detect + apply for one attacker. */
+    check(att, def, game) {
+      if (this.detect(att, def, 0)) this.applyHit(att, def, att.move, game, HB[0]);
+      this.grabCheck(att, def, game);
     },
 
     applyHit(att, def, move, game, hb) {
@@ -78,6 +103,7 @@
           def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.3));
           def.guardBreak();
           game.hitstop = Math.max(game.hitstop, 12);
+          def.hitShake = 12;
           REP.Renderer.addShake(10);
           if (fx) { fx.guardBreak(cx, cz, ch, att.facing); }
           game.popText(def, 'GUARD BREAK', '#ff2a44');
@@ -88,10 +114,11 @@
         def.stamina = Math.max(0, def.stamina - move.guardDamage * (has(def, 'collector') ? 0.7 : 1));
         def.staminaDelay = 45;
         def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.12)); // chip damage
-        def.takeBlock(move.blockstun, att.facing * move.knockback * 0.55);
+        def.takeBlock(move.blockstun, att.facing * move.knockback * 0.55, move.kind === 'heavy');
         att.vx = -att.facing * 1.6;
         game.hitstop = Math.max(game.hitstop, move.kind === 'heavy' ? 6 : 3);
-        REP.Renderer.addShake(move.kind === 'heavy' ? 4 : 1.5);
+        def.hitShake = move.kind === 'heavy' ? 5 : 2;
+        REP.Renderer.addShake(move.kind === 'heavy' ? 3 : 0);
         if (fx) fx.blockSpark(cx, cz, ch, att.facing);
         this.sfx('block');
         return;
@@ -140,13 +167,21 @@
       } else if (move.knockdown || !def.grounded || def.comboTaken >= (heavyweight ? 5 : 7)) {
         def.knockDown(att.facing * kb, move.lift || 4);
       } else {
-        def.takeHit(stun, att.facing * kb, move.kind === 'heavy');
+        // struck in the upper fifth of the body = head snaps, otherwise the body folds
+        const high = ch > def.y + def.height * 0.78;
+        def.takeHit(stun, att.facing * kb, move.kind === 'heavy', high);
       }
 
-      game.hitstop = Math.max(game.hitstop, move.hitstop + (counter ? 3 : 0));
-      REP.Renderer.addShake(move.shake);
+      // Hit-stop scales with the blow: lights are a tick, heavies and counters bite.
+      const heavy = move.kind === 'heavy';
+      const hs = move.hitstop + (counter ? 4 : 0) + (heavy && move.knockdown ? 2 : 0);
+      game.hitstop = Math.max(game.hitstop, hs);
+      def.hitShake = hs;
+      // shake is reserved for strong blows; lights only nudge
+      REP.Renderer.addShake(heavy ? move.shake : counter ? 3 : Math.min(1.5, move.shake));
       if (fx) {
-        fx.impact(cx, cz, ch, att.facing, move.kind === 'heavy' || counter, att.look.accent);
+        if (counter) fx.counterFlash(cx, cz, ch);
+        fx.impact(cx, cz, ch, att.facing, heavy || counter, att.look.accent);
         if (move.shockwave) fx.shockwave(att.x + att.facing * 60 * att.scale, att.z, 1.3);
       }
       this.sfx(move.kind === 'heavy' ? 'hitHeavy' : 'hit');
@@ -242,8 +277,8 @@
         ctx.strokeRect(R.sx(b.x0), gy - b.y1 * ds, b.x1 - b.x0, (b.y1 - b.y0) * ds);
       };
       for (const f of game.fighters) {
-        box(this.hurtbox(f), f.invulnerable ? 'rgba(120,120,255,0.8)' : 'rgba(80,255,120,0.8)');
-        if (f.state === 'attack') box(this.hitbox(f), f.phase === 'active' ? 'rgba(255,40,60,1)' : 'rgba(255,200,60,0.5)');
+        box(this.hurtbox(f, {}), f.invulnerable ? 'rgba(120,120,255,0.8)' : 'rgba(80,255,120,0.8)');
+        if (f.state === 'attack') box(this.hitbox(f, {}), f.phase === 'active' ? 'rgba(255,40,60,1)' : 'rgba(255,200,60,0.5)');
       }
     }
   };

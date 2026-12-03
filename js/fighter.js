@@ -21,6 +21,30 @@
   const ARENA = { minX: 60, maxX: 1340, minZ: 0, maxZ: 130, width: 1400, depth: 130 };
   const GRAVITY = 0.42;
 
+  /* Movement feel (per 60 Hz step). Speeds stay as they were; only how
+   * quickly fighters reach and leave them changes. */
+  const MOVE = {
+    accel: 0.3,        // share of walk speed gained per frame (full speed in ~4 frames)
+    decel: 0.4,        // share of walk speed shed per frame when releasing (stop in ~3 frames)
+    turn: 0.55,        // per-frame change when reversing direction (quick skid)
+    airAccel: 0.045,   // limited air steering (committed, not floaty)
+    airMax: 1.15,      // max air drift relative to walk speed
+    jumpSquat: 3,      // take-off frames (crouch before leaving the ground)
+    apexBand: 1.0,     // |vy| below this = apex: lighter gravity for a little hang time
+    apexGravity: 0.7,
+    fallGravity: 1.3,  // falls slightly faster than it rises (weight)
+    maxFall: 13,
+    landDip: 10,       // frames of landing compression (visual)
+    dashFrames: 16,
+    dashCancel: 10     // dash can be cancelled into an action from this frame
+  };
+
+  /* Blend-in time (frames) when entering a state; the previous pose fades
+   * out with an ease-out curve so transitions never snap. */
+  const BLEND = { idle: 6, walk: 5, jump: 4, dash: 3, block: 3, blockstun: 2, hitstun: 2, stunned: 3, grab: 3, throw: 3, thrown: 4, knockdown: 4, down: 4, getup: 4, victory: 8, defeat: 4 };
+
+  const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
+
   /** Universal grab, shared by every fighter. */
   const GRAB = { name: 'Grab', startup: 7, active: 4, recovery: 28, range: 34, damage: 120, throwFrames: 46, impactFrame: 33 };
 
@@ -85,13 +109,39 @@
       this._prevPose = Pose.make();
       this.blendIn = 0;
       this.joints = {};
+      this.blendDur = 1;
+      this.jumpSquat = 0;       // take-off frames remaining
+      this.jumpVx = 0; this.jumpVz = 0;
+      this.landT = 0;           // landing dip timer (visual)
+      this.landLag = 0;         // frames of landing recovery (no actions)
+      this.queued = null;       // attack pressed early during an attack (combo buffer)
+      this.queuedT = 0;
+      this.heldMx = 0; this.heldBlock = false;
+      this.hitHigh = false;     // last hit landed high (head snaps) vs body (folds)
+      this.blockHeavy = false;
+      this.bounced = false;     // knockdown ground bounce used
+      this.rollDir = 0;         // getup roll direction (world x)
+      this.downTime = 38;
+      this.hitShake = 0;        // victim shudder during hit-stop (visual)
+      this._tmpPose = Pose.make();
       this.solve();
+      // Previous-step snapshot for render interpolation.
+      this.prev = { x: this.x, y: this.y, z: this.z, bodyRot: 0, pose: Pose.copy(this.pose, {}) };
+    }
+
+    /** Called at the start of every simulation step (render interpolation). */
+    snapshot() {
+      const p = this.prev;
+      p.x = this.x; p.y = this.y; p.z = this.z; p.bodyRot = this.bodyRot;
+      Pose.copy(this.pose, p.pose);
     }
 
     setState(s) {
       if (this.state === s && s !== 'attack') return;
       Pose.copy(this.pose, this._prevPose); // blend out of the previous pose
       this.blendIn = 1;
+      this.blendDur = BLEND[s] || 4;
+      if (s !== 'attack') { this.queued = null; this.queuedT = 0; }
       this.state = s;
       this.stateTime = 0;
     }
@@ -120,6 +170,7 @@
       if (this.dead || this.state === 'victory' || this.state === 'defeat') return;
       const it = src.intent();
       const st = this.state;
+      this.heldMx = it.mx; this.heldBlock = !!it.block;
 
       // Face the opponent while free.
       if ((FREE[st] || st === 'block' || st === 'blockstun') && opp) {
@@ -127,32 +178,62 @@
         if (Math.abs(dx) > 4) this.facing = dx > 0 ? 1 : -1;
       }
 
-      // ---- combo chaining inside an attack ----
+      // ---- inside an attack: combo chaining, buffered presses, late cancels ----
       if (st === 'attack') {
         const m = this.move;
         const t = this.stateTime;
+        const total = m.startup + m.active + m.recovery;
         const chainOpen = t >= m.startup + m.active - 1 && t <= m.startup + m.active + m.recovery * 0.75;
+        // Presses made early in a swing are held until the chain window opens,
+        // so fast inputs are never silently dropped (rules are unchanged).
+        if (!chainOpen && m.kind === 'light' && !m.air && t >= 2 && !this.queued) {
+          if (src.consume('light')) { this.queued = 'light'; this.queuedT = 18; }
+          else if (src.consume('heavy')) { this.queued = 'heavy'; this.queuedT = 18; }
+        }
         if (chainOpen) {
           const list = this.weapon.moves.light;
-          if (m.kind === 'light' && this.comboIndex < list.length - 1 && src.consume('light')) {
+          // only take a press when it can be used; otherwise it stays buffered
+          const canChain = m.kind === 'light' && !m.air && this.comboIndex < list.length - 1;
+          if (canChain && (this.queued === 'light' || src.consume('light'))) {
             this.startAttack(list[this.comboIndex + 1], this.comboIndex + 1);
             return;
           }
-          if (m.kind === 'light' && this.moveHit && this.heavyCooldown <= 0 && src.consume('heavy')) {
+          const canHeavy = m.kind === 'light' && !m.air && this.moveHit && this.heavyCooldown <= 0;
+          if (canHeavy && (this.queued === 'heavy' || src.consume('heavy'))) {
             this.startAttack(this.weapon.moves.heavy, 0);
             return;
           }
         }
+        // Light attacks can be guarded out of in the last third of recovery.
+        // Heavy attacks stay fully committed.
+        if (m.kind === 'light' && !m.air && it.block && t >= total - Math.ceil(m.recovery * 0.35) && this.guardBroken <= 0 && this.stamina > 0) {
+          this.move = null;
+          this.setState('block');
+          return;
+        }
         return;
       }
 
-      // ---- airborne: one aerial attack ----
+      // ---- airborne: steering + one aerial attack ----
       if (st === 'jump') {
+        if (this.jumpSquat > 0) return; // still taking off
+        const sp = this.walkSpeed;
+        this.vx = approach(this.vx, it.mx * sp * MOVE.airMax, sp * MOVE.airAccel);
+        this.vz = approach(this.vz, it.mz * sp * 0.5, sp * MOVE.airAccel * 0.6);
         if (src.consume('light') || src.consume('heavy')) this.startAttack(this.weapon.moves.air, 0);
         return;
       }
 
-      if (!this.canAct) return;
+      // ---- end of a dash can be cancelled into an action ----
+      const dashCancel = st === 'dash' && this.stateTime >= MOVE.dashCancel && this.grounded;
+      if (!this.canAct && !dashCancel) return;
+
+      // ---- landing recovery ----
+      if (this.landLag > 0) {
+        this.vx = approach(this.vx, 0, this.walkSpeed * MOVE.decel);
+        this.vz = approach(this.vz, 0, this.walkSpeed * MOVE.decel);
+        return;
+      }
 
       // ---- actions (priority: grab > heavy > light) ----
       if (this.grounded) {
@@ -163,29 +244,36 @@
 
       // ---- blocking ----
       if (it.block && this.grounded && this.guardBroken <= 0 && this.stamina > 0) {
-        if (st !== 'block') { this.setState('block'); this.vx = 0; this.vz = 0; }
-        // slow guarded shuffle in depth only
+        if (st !== 'block') { this.setState('block'); }
+        // plant the feet (quick stop), slow guarded shuffle in depth only
+        this.vx = approach(this.vx, 0, this.walkSpeed * MOVE.decel * 1.5);
         this.vz = it.mz * this.walkSpeed * 0.25;
         return;
       }
+      if (dashCancel) return; // a dash only ends early into an action or guard
       if (st === 'block') this.setState('idle');
 
-      // ---- movement ----
-      if (it.dash && this.grounded && this.stamina >= 8) { this.startDash(it.dash); return; }
+      // ---- movement: accelerate towards the wanted velocity ----
+      if (it.dash && this.grounded && this.stamina >= 8) { this.startDash(it.dash); if (src.ack) src.ack('dash'); return; }
       let mx = it.mx, mz = it.mz;
       if (mx && mz) { mx *= 0.8; mz *= 0.8; }
       const speed = this.walkSpeed;
       // walking backwards is slower
       const back = mx && Math.sign(mx) !== this.facing ? 0.82 : 1;
-      this.vx = mx * speed * back;
-      this.vz = mz * speed * 0.7;
-      if (mx || mz) this.setState('walk'); else this.setState('idle');
+      const tx = mx * speed * back, tz = mz * speed * 0.7;
+      const rateX = !tx ? MOVE.decel : (this.vx && Math.sign(tx) !== Math.sign(this.vx) ? MOVE.turn : MOVE.accel);
+      const rateZ = !tz ? MOVE.decel : (this.vz && Math.sign(tz) !== Math.sign(this.vz) ? MOVE.turn : MOVE.accel);
+      this.vx = approach(this.vx, tx, speed * rateX);
+      this.vz = approach(this.vz, tz, speed * rateZ);
+      // keep stepping while still carrying speed, so feet never skate
+      const moving = mx || mz || Math.abs(this.vx) > 0.35 || Math.abs(this.vz) > 0.35;
+      this.setState(moving ? 'walk' : 'idle');
       if (it.jump && this.grounded) {
-        this.vy = 7.4 + (this.def.stats.mobility || 3) * 0.3;
-        this.vx = it.mx * speed * 1.25;
-        this.vz = it.mz * speed * 0.5;
+        if (src.ack) src.ack('jump');
+        this.jumpSquat = MOVE.jumpSquat;
+        this.jumpVx = it.mx * speed * 1.25;
+        this.jumpVz = it.mz * speed * 0.5;
         this.setState('jump');
-        this.sfx('jump');
       }
     }
 
@@ -198,7 +286,9 @@
       this.moveHit = false;
       this.trail = [];
       this.setState('attack');
-      if (this.grounded) { this.vx = 0; this.vz *= 0.3; }
+      this.queued = null; this.queuedT = 0;
+      // carry a little momentum into the swing (a step-in), it decays quickly
+      if (this.grounded) { this.vx *= 0.5; this.vz *= 0.3; }
       this.stamina = Math.max(0, this.stamina - (move.staminaCost || 0));
       this.staminaDelay = 24;
       if (move.kind === 'heavy') this.heavyCooldown = move.cooldown || 0;
@@ -207,7 +297,7 @@
 
     startGrab() {
       this.setState('grab');
-      this.vx = 0; this.vz = 0;
+      this.vx *= 0.3; this.vz = 0;
       this.grabCooldown = 40;
       this.moveHit = false;
     }
@@ -215,7 +305,9 @@
     startDash(dir) {
       this.setState('dash');
       this.dashDir = dir;
-      this.vx = dir * this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16);
+      this.dashV = this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16);
+      this.dashVz = 0;
+      this.vx = dir * this.dashV * 0.75;
       this.vz = 0;
       this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8));
       this.staminaDelay = 30;
@@ -226,8 +318,10 @@
     startSidestep(dirZ) {
       this.setState('dash');
       this.dashDir = 0;
-      this.vx = 0;
-      this.vz = dirZ * 5.2;
+      this.dashV = 0;
+      this.dashVz = dirZ * 5.2;
+      this.vx *= 0.3;
+      this.vz = this.dashVz * 0.75;
       this.stamina = Math.max(0, this.stamina - 8);
       this.staminaDelay = 30;
       this.sfx('dash');
@@ -236,7 +330,8 @@
     /* ------------------------------------------------------------
      * Reactions (called by combat.js)
      * ------------------------------------------------------------ */
-    takeHit(stun, kbx, heavy) {
+    takeHit(stun, kbx, heavy, high) {
+      this.hitHigh = !!high;
       this.setState('hitstun');
       this.stunFrames = stun;
       this.vx = kbx;
@@ -246,7 +341,8 @@
       this.move = null;
     }
 
-    takeBlock(stun, kbx) {
+    takeBlock(stun, kbx, heavy) {
+      this.blockHeavy = !!heavy;
       this.setState('blockstun');
       this.stunFrames = stun;
       this.vx = kbx;
@@ -270,6 +366,9 @@
       this.y = Math.max(this.y, 0.01);
       this.flash = 5;
       this.move = null;
+      this.bounced = false;
+      this.rollDir = 0;
+      this.jumpSquat = 0;
       if (this.victim) { this.victim = null; }
     }
 
@@ -281,6 +380,9 @@
       this.time += 1 / 60;
       this.stateTime++;
       if (this.flash > 0) this.flash--;
+      if (this.landT > 0) this.landT--;
+      if (this.landLag > 0) this.landLag--;
+      if (this.queuedT > 0 && --this.queuedT === 0) this.queued = null;
       if (this.heavyCooldown > 0) this.heavyCooldown--;
       if (this.grabCooldown > 0) this.grabCooldown--;
       if (this.guardBroken > 0) this.guardBroken--;
@@ -322,16 +424,46 @@
           } else if (this.grounded) this.vx *= 0.75;
           if (m.hop && t === m.startup - 2) this.vy = m.hop;
           if (t === m.startup) this.sfx(m.kind === 'heavy' ? 'swingHeavy' : 'swing');
-          if (t >= total || (m.air && this.grounded && t > m.startup + m.active)) {
+          if (m.air && this.grounded && t > m.startup + m.active) {
+            // landed out of an aerial: short landing recovery
             this.move = null;
-            this.setState(this.grounded ? 'idle' : 'jump');
+            this.setState('idle');
+            this.landLag = 6; this.landT = MOVE.landDip;
+          } else if (t >= total) {
+            this.move = null;
+            const q = this.queued;
+            if (this.grounded) {
+              this.setState(Math.abs(this.vx) > 0.35 ? 'walk' : 'idle');
+              // a press buffered right at the end of the string starts a new one
+              if (q === 'light') this.startAttack(this.weapon.moves.light[0], 0);
+              else if (q === 'heavy' && this.heavyCooldown <= 0) this.startAttack(this.weapon.moves.heavy, 0);
+            } else this.setState('jump');
           }
           break;
         }
-        case 'dash':
-          this.vx *= 0.86; this.vz *= 0.84;
-          if (t >= 15) { this.vx = 0; this.vz = 0; this.setState('idle'); }
+        case 'jump':
+          if (this.jumpSquat > 0) {
+            this.vx *= 0.7; this.vz *= 0.7;
+            if (--this.jumpSquat === 0) {
+              // leave the ground
+              Pose.copy(this.pose, this._prevPose); this.blendIn = 1; this.blendDur = 4; this.stateTime = 0;
+              this.vy = 7.4 + (this.def.stats.mobility || 3) * 0.3;
+              this.vx = this.jumpVx; this.vz = this.jumpVz;
+              this.y = 0.01;
+              this.sfx('jump');
+              if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 4, 0.6);
+            }
+          }
           break;
+        case 'dash': {
+          // burst, then ease off; the tail hands its momentum to walking
+          const k = Math.min(1, t / MOVE.dashFrames);
+          const prof = t < 2 ? 0.85 + 0.15 * t : Math.pow(1 - k, 1.6);
+          if (this.dashDir) this.vx = this.dashDir * this.dashV * prof;
+          if (this.dashVz) this.vz = this.dashVz * prof;
+          if (t >= MOVE.dashFrames) { this.setState('idle'); this.landT = 6; }
+          break;
+        }
         case 'hitstun':
         case 'blockstun':
           this.vx *= 0.86;
@@ -371,20 +503,37 @@
         case 'knockdown':
           this.vx *= 0.985;
           if (this.grounded && t > 4) {
-            this.vx = 0;
+            // slide along the floor rather than stopping dead
+            this.vx *= 0.55;
             this.setState(this.dead ? 'defeat' : 'down');
+            this.downTime = 38;
             this.sfx('thud');
             if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 10, 1.4);
-            if (REP.Renderer) REP.Renderer.addShake(4);
+            if (REP.Renderer) REP.Renderer.addShake(3);
           }
           break;
         case 'down':
-          if (t >= 38) this.setState('getup');
+          this.vx *= 0.82;
+          // recovery options: hold guard to rise quickly, hold a direction to roll
+          if (this.heldBlock && t < 8 && this.downTime > 22) this.downTime = 22;
+          if (t >= this.downTime) {
+            this.rollDir = this.heldMx ? Math.sign(this.heldMx) : 0;
+            this.setState('getup');
+            if (this.rollDir) this.blendDur = 3;
+          }
           break;
-        case 'getup':
-          if (t >= 26) { this.comboTaken = 0; this.setState('idle'); }
+        case 'getup': {
+          const dur = this.rollDir ? 30 : 26;
+          if (this.rollDir) {
+            const u = t / dur;
+            this.vx = u < 0.75 ? this.rollDir * 4.2 * Math.sin(Math.PI * Math.min(1, u / 0.75)) : 0;
+          } else this.vx *= 0.8;
+          if (t >= dur) { this.comboTaken = 0; this.rollDir = 0; this.vx = 0; this.setState('idle'); }
           break;
+        }
         case 'defeat':
+          this.vx *= 0.82;
+          break;
         case 'victory':
           this.vx *= 0.8;
           break;
@@ -397,13 +546,32 @@
       this.z += this.vz;
       if (this.y > 0 || this.vy > 0) {
         this.y += this.vy;
-        this.vy -= GRAVITY;
+        // weight: a brief hang at the apex, a slightly faster fall
+        let g = GRAVITY;
+        if (this.state === 'jump' && Math.abs(this.vy) < MOVE.apexBand) g *= MOVE.apexGravity;
+        else if (this.vy < 0) g *= MOVE.fallGravity;
+        this.vy = Math.max(-MOVE.maxFall, this.vy - g);
         if (this.y <= 0) {
+          const impact = this.vy;
           this.y = 0; this.vy = 0;
-          if (this.state === 'jump') { this.setState('idle'); this.vx = 0; this.vz = 0; this.sfx('land'); }
+          if (this.state === 'jump') {
+            // land: keep some momentum (walking takes it from here), dip the knees
+            this.setState(Math.abs(this.vx) > 0.6 ? 'walk' : 'idle');
+            this.vx *= 0.45; this.vz *= 0.45;
+            this.landT = MOVE.landDip; this.landLag = 2;
+            this.sfx('land');
+            if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 4, 0.7);
+          } else if (this.state === 'knockdown' && !this.bounced && impact < -4.5) {
+            // heavy fall: one small bounce off the floor
+            this.bounced = true;
+            this.y = 0.01; this.vy = -impact * 0.34; this.vx *= 0.7;
+            this.sfx('thud');
+            if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 8, 1.2);
+            if (REP.Renderer) REP.Renderer.addShake(3);
+          }
         }
       }
-      if (this.state === 'idle') { this.vx *= 0.6; this.vz *= 0.6; }
+      if (this.state === 'idle' && !this.landLag) { this.vx *= 0.85; this.vz *= 0.85; }
       // walls
       if (this.x < ARENA.minX || this.x > ARENA.maxX) {
         this.x = clamp(this.x, ARENA.minX, ARENA.maxX);
@@ -423,28 +591,53 @@
       const t = this.time, g = this.guard, out = this._target, st = this.stateTime;
       switch (this.state) {
         case 'walk': {
-          const sp = Math.min(1, Math.hypot(this.vx, this.vz) / this.walkSpeed);
+          const v = Math.hypot(this.vx, this.vz);
+          const sp = Math.min(1, v / this.walkSpeed);
           const dir = Math.sign(this.vx * this.facing) || 0;
-          this.walkPhase += 0.2 * sp + 0.02;
-          Anim.walk(g, this.walkPhase, Math.max(0.55, sp), dir, out);
+          // Stride length follows speed and the cycle advances with distance
+          // travelled, so the planted foot stays planted (no skating).
+          const amp = Math.max(0.35, Math.sqrt(sp));
+          this.walkPhase += Math.min(0.45, (Math.PI * v) / (2 * 13 * amp * this.scale)) + 0.01;
+          Anim.walk(g, this.walkPhase, amp, dir, out);
           break;
         }
-        case 'dash': Anim.dash(g, this.dashDir ? Math.sign(this.dashDir * this.facing) : 0, out); break;
-        case 'jump': Anim.jump(g, this.vy, out); break;
+        case 'dash': {
+          const k = Math.min(1, st / MOVE.dashFrames);
+          Anim.dash(g, this.dashDir ? Math.sign(this.dashDir * this.facing) : 0, out);
+          // settle out of the lunge over the tail of the dash
+          if (k > 0.6) Pose.blend(out, g, (k - 0.6) / 0.4 * 0.7, out);
+          break;
+        }
+        case 'jump':
+          if (this.jumpSquat > 0) {
+            Anim.crouch(g, out);
+            Pose.blend(g, out, 1 - this.jumpSquat / (MOVE.jumpSquat + 1), out);
+          } else Anim.jump(g, this.vy, out);
+          break;
         case 'attack': {
           const m = this.move;
           const total = m.startup + m.active + m.recovery;
-          const base = this.grounded || !m.air ? g : Anim.jump(g, this.vy, {});
+          const base = this.grounded || !m.air ? g : Anim.jump(g, this.vy, this._tmpPose);
           Pose.sample(m.track, clamp(st / total, 0, 1), base, out);
           break;
         }
-        case 'block': case 'blockstun': {
+        case 'block': {
           Anim.block(g, out);
-          if (this.state === 'blockstun') out.hx -= 3;
           out.hy += Math.sin(t * 2.5) * 0.8;
           break;
         }
-        case 'hitstun': Anim.hit(g, st / Math.max(1, this.stunFrames), this.lastHitHeavy, out); break;
+        case 'blockstun': {
+          // guard shoved back: sharp recoil, controlled recovery
+          const u = st / Math.max(1, this.stunFrames);
+          const k = u < 0.2 ? easeOutCubic(u / 0.2) : 1 - easeInOutSine((u - 0.2) / 0.8);
+          const p = this.blockHeavy ? 1.7 : 1;
+          Anim.block(g, out);
+          out.hx -= 4 * k * p; out.lean -= 0.1 * k * p; out.head -= 0.08 * k * p;
+          out.hFx -= 5 * k * p; out.hBx -= 4 * k * p; out.hFy += 2 * k * p;
+          out.w += 0.18 * k * p; out.fBx -= 3 * k * p; out.hy += 2 * k * p;
+          break;
+        }
+        case 'hitstun': Anim.hit(g, st / Math.max(1, this.stunFrames), this.lastHitHeavy, out, this.hitHigh); break;
         case 'stunned': {
           Anim.hit(g, 0.5, true, out);
           out.lean = -0.2 + Math.sin(t * 5) * 0.25;
@@ -460,17 +653,32 @@
         case 'knockdown': Anim.knockdown(g, clamp(st / 18, 0, 1), out); break;
         case 'down': Anim.knockdown(g, 1, out); out.head += Math.sin(t * 2) * 0.05; break;
         case 'defeat': Anim.knockdown(g, 1, out); break;
-        case 'getup': Anim.getup(g, clamp(st / 26, 0, 1), out); break;
+        case 'getup':
+          if (this.rollDir) Anim.getupRoll(g, clamp(st / 30, 0, 1), Math.sign(this.rollDir * this.facing), out);
+          else Anim.getup(g, clamp(st / 26, 0, 1), out);
+          break;
         case 'victory': Anim.victory(g, st / 60, this.weapon.victory || 'raise', out); break;
         default: Anim.idle(g, t, this.seed, out);
       }
-      // Smoothly blend out of the previous state's pose.
+      // Smoothly blend out of the previous state's pose (ease-out). Attacks
+      // blend across their wind-up, so a swing grows out of whatever the
+      // fighter was doing (walking, a previous strike) instead of snapping
+      // back to guard first.
       if (this.blendIn > 0) {
-        const rate = this.state === 'attack' || this.state === 'hitstun' ? 0.5 : 0.22;
-        this.blendIn = Math.max(0, this.blendIn - rate);
-        Pose.blend(out, this._prevPose, this.blendIn, this.pose);
+        let dur = this.blendDur;
+        if (this.state === 'attack' && this.move) dur = Math.max(2, Math.min(this.move.swingStart + 1, 8));
+        const u = Math.min(1, this.stateTime / Math.max(1, dur));
+        const w = (1 - u) * (1 - u);
+        this.blendIn = w;
+        Pose.blend(out, this._prevPose, w, this.pose);
       } else {
         Pose.copy(out, this.pose);
+      }
+      // landing compression (knees absorb the fall)
+      if (this.landT > 0) {
+        const u = 1 - this.landT / MOVE.landDip;
+        const d = Math.sin(Math.min(1, u * 3) * Math.PI / 2) * (1 - u);
+        this.pose.hy += 9 * d; this.pose.lean += 0.08 * d; this.pose.hFy += 3 * d; this.pose.hBy += 3 * d;
       }
     }
 
