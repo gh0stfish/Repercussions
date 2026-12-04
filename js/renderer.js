@@ -189,6 +189,8 @@
     updateCamera(fighters) {
       let mid = 700;
       if (fighters && fighters.length) mid = (fighters[0].x + fighters[1].x) / 2;
+      const co = this.camOverride;
+      if (co && co.trackX && co.focus) mid = lerp(mid, co.focus.x, 0.55); // frame the cinematic subject
       const half = this.viewW / 2;
       const target = clamp(mid, half, REP.ARENA.width - half);
       this.camSim = this.viewW >= REP.ARENA.width ? REP.ARENA.width / 2 : lerp(this.camSim, target, 0.12);
@@ -247,11 +249,26 @@
       this.bgPar = par;
     },
 
+    /** Logical stage → device transform, with shake and the cinematic zoom. */
+    worldTransform(ctx, noShake) {
+      const k = this.k, z = this.zoom || 1, Z = this.zf || ZF0;
+      const e = (noShake ? 0 : this.shakeX * k), f = (this.offY + (noShake ? 0 : this.shakeY)) * k;
+      ctx.setTransform(k * z, 0, 0, k * z, Z.x + (e - Z.x) * z, Z.y + (f - Z.y) * z);
+    },
+
     drawBackground(ctx) {
       this.buildBackground();
       const left = this.camX - this.viewW / 2;
       const ox = -(left * this.bgPar) - 20;
+      const z = this.zoom || 1;
+      if (z !== 1) {
+        // zoomed: scale the backdrop about the same focus as the stage
+        if (z < 1) { ctx.fillStyle = this.arena.sky[2]; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
+        const Z = this.zf || ZF0;
+        ctx.setTransform(z, 0, 0, z, Z.x * (1 - z), Z.y * (1 - z));
+      }
       ctx.drawImage(this.bg, ox * this.k, this.offY * this.k);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
       // Fill above if the view is taller than the logical stage.
       if (this.offY > 0) {
         ctx.fillStyle = this.arena.sky[2];
@@ -263,11 +280,11 @@
       const a = this.arena;
       const k = this.k;
       ctx.save();
-      ctx.setTransform(k, 0, 0, k, this.shakeX * k, (this.offY + this.shakeY) * k);
+      this.worldTransform(ctx);
       const g = ctx.createLinearGradient(0, FLOOR_BACK, 0, this.viewH);
       g.addColorStop(0, a.floor[0]); g.addColorStop(1, a.floor[1]);
       ctx.fillStyle = g;
-      ctx.fillRect(-20, FLOOR_BACK, this.viewW + 40, this.viewH - FLOOR_BACK + this.offY + 20);
+      ctx.fillRect(-300, FLOOR_BACK, this.viewW + 600, this.viewH - FLOOR_BACK + this.offY + 300);
       // perspective planks
       ctx.strokeStyle = a.floorLine; ctx.lineWidth = 1;
       ctx.beginPath();
@@ -339,7 +356,7 @@
       const ds = this.depthScale(f.z);
       const x = this.sx(f.x), y = this.groundY(f.z);
       const lift = clamp(1 - f.y / 160, 0.35, 1);
-      ctx.fillStyle = `rgba(0,0,0,${0.55 * lift})`;
+      ctx.fillStyle = `rgba(0,0,0,${0.55 * lift * (f.alpha === undefined ? 1 : f.alpha)})`;
       ctx.beginPath();
       ctx.ellipse(x, y + 2, 30 * ds * f.scale * lift, 7 * ds * lift, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -356,7 +373,65 @@
         ctx.translate(0, -pivot); ctx.rotate(f.bodyRot); ctx.translate(0, pivot);
       }
       drawStickFigure(ctx, f, this);
+      if (f.timeLock > 0) drawTimeLock(ctx, f);
       ctx.restore();
+    },
+
+    /** Reality Breaker: the arena fractures into a darker state for a while. */
+    realityBreak(dur) {
+      let seed = (Math.random() * 1e6) | 0;
+      const rnd = () => (seed = (seed * 16807 + 11) % 2147483647) / 2147483647;
+      const cracks = [];
+      for (let i = 0; i < 7; i++) {
+        const pts = []; let x = rnd(), y = rnd() * 0.6, a = rnd() * 6.28;
+        for (let n = 0; n < 7; n++) { pts.push(x, y); a += (rnd() - 0.5) * 1.4; x += Math.cos(a) * 0.07; y += Math.sin(a) * 0.05; }
+        cracks.push(pts);
+      }
+      const shards = [];
+      for (let i = 0; i < 14; i++) shards.push({ x: rnd(), y: rnd() * 0.7, s: 6 + rnd() * 16, r: rnd() * 6.28, v: (rnd() - 0.5) * 0.02, fy: 0.2 + rnd() * 0.5 });
+      this.reality = { t: 0, dur: dur || 330, cracks, shards };
+    },
+
+    drawReality(ctx, layer) {
+      const R = this.reality, t = R.t;
+      const a = Math.min(1, t / 12) * Math.min(1, (R.dur - t) / 40);
+      if (a <= 0) return;
+      if (layer === 'back') {
+        // backdrop only: the stage and fighters are untouched and readable
+        const W = this.canvas.width, H = (this.offY + FLOOR_BACK) * this.k;
+        ctx.save();
+        ctx.globalAlpha = a * 0.78; ctx.fillStyle = '#12020a'; ctx.fillRect(0, 0, W, H);
+        const g = ctx.createRadialGradient(W / 2, H * 0.45, 10, W / 2, H * 0.45, W * 0.6);
+        g.addColorStop(0, 'rgba(255,42,68,0.45)'); g.addColorStop(0.5, 'rgba(120,0,30,0.2)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = a; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        // cracks of light through the world
+        ctx.strokeStyle = '#ff2a44'; ctx.lineWidth = 2.5 * this.k; ctx.shadowColor = '#ff2a44'; ctx.shadowBlur = 10;
+        for (const pts of R.cracks) {
+          ctx.beginPath();
+          for (let i = 0; i < pts.length; i += 2) ctx.lineTo(pts[i] * W, pts[i + 1] * H);
+          ctx.stroke();
+        }
+        ctx.shadowBlur = 0;
+        // inverted shards drifting upwards
+        for (const s of R.shards) {
+          const x = s.x * W, y = ((s.y - t * 0.0015 * s.fy) % 1 + 1) % 1 * H;
+          ctx.save(); ctx.translate(x, y); ctx.rotate(s.r + t * s.v);
+          ctx.fillStyle = 'rgba(242,239,233,0.55)';
+          ctx.beginPath(); ctx.moveTo(0, -s.s * this.k * 0.5); ctx.lineTo(s.s * this.k * 0.35, s.s * this.k * 0.4); ctx.lineTo(-s.s * this.k * 0.3, s.s * this.k * 0.3); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      } else {
+        // the floor splits along the fight line
+        ctx.save();
+        ctx.globalAlpha = a * 0.7; ctx.strokeStyle = '#ff2a44'; ctx.lineWidth = 2;
+        ctx.beginPath();
+        let x = -40, y = (FLOOR_BACK + FLOOR_FRONT) / 2;
+        ctx.moveTo(x, y);
+        for (let i = 0; i < 24; i++) { x += this.viewW / 22; y = (FLOOR_BACK + FLOOR_FRONT) / 2 + Math.sin(i * 1.7 + R.cracks[0][0] * 9) * 22; ctx.lineTo(x, y); }
+        ctx.stroke();
+        ctx.restore();
+      }
     },
 
     /**
@@ -435,7 +510,8 @@
       const barW = Math.min(380, W / 2 - 80), barH = 18;
       const f0 = game.fighters[0], f1 = game.fighters[1];
       this.drawBar(ctx, 18, top, barW, barH, f0, false);
-      this.drawBar(ctx, W - 18 - barW, top, barW, barH, f1, true);
+      if (game.boss) this.drawBossBar(ctx, W - 18 - barW, top, barW, barH, f1, game.boss);
+      else this.drawBar(ctx, W - 18 - barW, top, barW, barH, f1, true);
 
       // timer
       const cx = W / 2;
@@ -453,7 +529,7 @@
 
       // round pips
       const need = game.roundsToWin || 2;
-      for (let s = 0; s < 2; s++) {
+      for (let s = 0; s < (game.boss ? 0 : 2); s++) {
         for (let i = 0; i < need; i++) {
           const px = s === 0 ? cx - 52 - i * 16 : cx + 52 + i * 16;
           ctx.save(); ctx.translate(px, top + 46); ctx.rotate(Math.PI / 4);
@@ -464,6 +540,47 @@
         }
       }
       ctx.restore();
+    },
+
+    /** Boss bar: name, current form, its own health, and the three-form track. */
+    drawBossBar(ctx, x, y, w, h, f, boss) {
+      const forms = REP.Boss.FORMS, i = boss.form, F = forms[i];
+      const sk = 10;
+      const hp = clamp(f.hp / f.maxHp, 0, 1), ghost = clamp(f.hpGhost / f.maxHp, 0, 1);
+      const shape = (frac, yy, hh) => {
+        const x1 = x + w * (1 - frac);
+        ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x + w - sk, yy + hh); ctx.lineTo(x1 - sk, yy + hh); ctx.closePath();
+      };
+      ctx.fillStyle = 'rgba(10,10,11,0.9)'; shape(1, y - 3, h + 6); ctx.fill();
+      ctx.fillStyle = '#f2efe9'; shape(ghost, y, h); ctx.fill();
+      const g = ctx.createLinearGradient(0, y, 0, y + h);
+      g.addColorStop(0, i === 0 ? '#d9ccff' : i === 1 ? '#ff2a44' : '#ff3b55'); g.addColorStop(1, i === 0 ? '#5b3fa8' : i === 1 ? '#6a0614' : '#2a0007');
+      ctx.fillStyle = g; shape(hp, y, h); ctx.fill();
+      // segment ticks so progress reads at a glance
+      ctx.strokeStyle = 'rgba(10,10,11,0.6)'; ctx.lineWidth = 1;
+      for (let q = 1; q < 4; q++) { const xx = x + w * q / 4; ctx.beginPath(); ctx.moveTo(xx, y); ctx.lineTo(xx - sk, y + h); ctx.stroke(); }
+      ctx.strokeStyle = boss.transforming ? '#ffd27a' : '#f2efe9'; ctx.lineWidth = 1.5; shape(1, y, h); ctx.stroke();
+      // name + form
+      ctx.textBaseline = 'top'; ctx.textAlign = 'right';
+      ctx.font = `20px ${FONT}`; ctx.fillStyle = '#f2efe9';
+      ctx.fillText('VHARZUN', x + w - 4, y + h + 6);
+      ctx.font = `13px ${FONT}`; ctx.fillStyle = F.color;
+      const nameW = ctx.measureText ? (ctx.font = `20px ${FONT}`, ctx.measureText('VHARZUN').width) : 80;
+      ctx.font = `13px ${FONT}`;
+      ctx.fillText(F.title, x + w - 4, y + h + 29);
+      // three-form track: past forms struck through, the current one lit
+      for (let n = 0; n < 3; n++) {
+        const px = x + w - 14 - nameW - 18 - (2 - n) * 24, py = y + h + 17;
+        ctx.save(); ctx.translate(px, py); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = n < i ? '#2a2a2e' : n === i ? forms[n].color : '#0a0a0b';
+        ctx.strokeStyle = n === i ? '#f2efe9' : 'rgba(242,239,233,0.5)'; ctx.lineWidth = 1.5;
+        ctx.fillRect(-6, -6, 12, 12); ctx.strokeRect(-6, -6, 12, 12);
+        ctx.restore();
+        ctx.font = `10px ${FONT}`; ctx.textAlign = 'center'; ctx.fillStyle = n === i ? '#0a0a0b' : 'rgba(242,239,233,0.6)';
+        ctx.fillText(forms[n].numeral, px, py - 5);
+        if (n < i) { ctx.strokeStyle = '#ff2a44'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px - 8, py + 6); ctx.lineTo(px + 8, py - 6); ctx.stroke(); }
+      }
+      ctx.textAlign = 'left';
     },
 
     drawBar(ctx, x, y, w, h, f, right) {
@@ -598,11 +715,32 @@
       const a = game.alpha === undefined ? 1 : game.alpha;
       this.camX = this.camPrev + (this.camSim - this.camPrev) * a;
 
+      // Cinematic zoom (transformations, aerial attacks): eases in and out
+      // in real time and always returns to the normal side view.
+      const co = this.camOverride;
+      const zt = co ? co.zoom || 1 : 1;
+      this.zoom = (this.zoom || 1) + (zt - (this.zoom || 1)) * (1 - Math.pow(0.9, dt / 16.667));
+      if (!co && Math.abs(this.zoom - 1) < 0.003) this.zoom = 1;
+      if (co) {
+        const Z = this.zf || (this.zf = { x: 0, y: 0 });
+        if (co.focus) {
+          const ff = co.focus;
+          Z.x = this.sx(ff.x) * k; Z.y = (this.offY + this.groundY(ff.z) - (ff.y + 55 * ff.scale)) * k;
+        } else { Z.x = this.viewW / 2 * k; Z.y = (this.offY + FLOOR_FRONT) * k; }
+      }
+      if (this.reality) {
+        this.reality.t += dt / 16.667;
+        if (this.reality.t > this.reality.dur) this.reality = null;
+      }
+
       this.drawBackground(ctx);
+      if (this.reality) this.drawReality(ctx, 'back');
       this.drawFloor(ctx);
 
       ctx.save();
-      ctx.setTransform(k, 0, 0, k, this.shakeX * k, (this.offY + this.shakeY) * k);
+      this.worldTransform(ctx);
+      if (this.reality) this.drawReality(ctx, 'floor');
+      if (game.hazards) game.hazards.drawFloor(ctx, this);
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       const fs = this._drawList || (this._drawList = []);
       fs.length = 0;
@@ -612,6 +750,7 @@
       if (game.effects) game.effects.drawBehind(ctx, this);
       if (!(game.effects && game.effects.lowQuality)) for (let i = 0; i < game.fighters.length; i++) this.drawGhosts(ctx, game.fighters[i]);
       for (const f of fs) this.drawFighter(ctx, f);
+      if (game.hazards) game.hazards.draw(ctx, this);
       if (game.effects) game.effects.draw(ctx, this);
       if (game.debugHitboxes && REP.Combat) REP.Combat.drawDebug(ctx, game, this);
       ctx.restore();
@@ -698,7 +837,7 @@
     const back = sil ? '#0f0f11' : (f.flash > 0 ? '#ffd0d6' : (L.bodyBack || (L.bodyBack = shade(L.body, -0.42))));
     const ink = sil ? 'rgba(242,239,233,0.25)' : '#050505';
     const wpn = f.weapon;
-    const colors = sil ? SIL_COLORS : (f._colors || (f._colors = {
+    const colors = sil ? SIL_COLORS : f.spectral > 0 ? SPECTRAL_COLORS : (f._colors || (f._colors = {
       metal: L.metal, metalDark: L.metalDark, handle: L.handle, glint: L.glint, accent: L.accent
     }));
     colors.facing = f.facing; colors.ext = f.extend || 0; colors.time = f.time;
@@ -721,7 +860,7 @@
     inked(ctx, ink, back, lw, s, backLeg, backArm);
 
     // off-hand weapon (dual wielders) sits behind the body
-    if (wpn.grip === 'dual') REP.drawWeapon(ctx, wpn, j.hBx, j.hBy, j.wBdx, j.wBdy, s, colors);
+    if (wpn.grip === 'dual') { glowOn(ctx, f, s); REP.drawWeapon(ctx, wpn, j.hBx, j.hBy, j.wBdx, j.wBdy, s, colors); glowOff(ctx, f); }
 
     if (acc.includes('scarf')) drawScarf(ctx, P);
 
@@ -769,9 +908,12 @@
 
     // ---- head ----
     drawHead(ctx, P);
+    if (f.drawExtra) f.drawExtra(ctx, P, 'head');
 
     // ---- weapon then front arm ----
+    glowOn(ctx, f, s);
     const tip = REP.drawWeapon(ctx, wpn, j.hFx, j.hFy, j.wdx, j.wdy, s, colors);
+    glowOff(ctx, f);
     f.tipX = tip.x; f.tipY = tip.y;
     const frontArm = (w) => {
       const W = armW + (w - lw);
@@ -804,6 +946,41 @@
       }
     }
     ctx.globalAlpha = 1;
+  }
+
+  const ZF0 = { x: 0, y: 0 };
+  /** Summoned (spectral) weapons: pale light with a soft glow, fading in and out. */
+  const SPECTRAL_COLORS = { metal: '#e6fbff', metalDark: '#5fb8e0', handle: '#8fe3ff', glint: '#ffffff', accent: '#8fe3ff' };
+  function glowOn(ctx, f, s) {
+    if (!(f.spectral > 0)) return;
+    ctx.save();
+    ctx.globalAlpha *= f.spectral;
+    ctx.shadowColor = '#8fe3ff'; ctx.shadowBlur = 14 * s;
+  }
+  function glowOff(ctx, f) { if (f.spectral > 0) ctx.restore(); }
+
+  /** Time Lock: a pale clock-shell around the fighter, its hand counting down. */
+  function drawTimeLock(ctx, f) {
+    const s = f.scale, H = f.height, cy = -H * 0.5;
+    const u = f.timeLock / (f.timeLockMax || 180);
+    ctx.save();
+    ctx.fillStyle = 'rgba(143,227,255,0.16)';
+    ctx.strokeStyle = 'rgba(143,227,255,0.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, cy, 34 * s, H * 0.62, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // twelve marks and a countdown arc
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * 30 * s, cy + Math.sin(a) * H * 0.56); ctx.lineTo(Math.cos(a) * 36 * s, cy + Math.sin(a) * H * 0.66); ctx.stroke();
+    }
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, cy, 40 * s, H * 0.7, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * u); ctx.stroke();
+    const ang = -Math.PI / 2 + Math.PI * 2 * u;
+    ctx.beginPath(); ctx.moveTo(0, cy); ctx.lineTo(Math.cos(ang) * 26 * s, cy + Math.sin(ang) * H * 0.45); ctx.stroke();
+    ctx.font = `${Math.round(22 * s)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 4; ctx.strokeStyle = '#050505';
+    const n = String(Math.ceil(f.timeLock / 60));
+    ctx.strokeText(n, 0, -H - 22 * s); ctx.fillStyle = '#8fe3ff'; ctx.fillText(n, 0, -H - 22 * s);
+    ctx.restore();
   }
 
   const SIL_COLORS = { metal: '#1c1c1f', metalDark: '#111113', handle: '#141416', glint: '#26262a', accent: '#1d1d20' };
@@ -924,7 +1101,7 @@
       ctx.fillStyle = L.accent;
       ctx.beginPath(); ctx.arc(x + fc * r * 0.35, y - r * 0.25, r * 0.28, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#050505'; ctx.lineWidth = 1; ctx.stroke();
-    } else {
+    } else if (type !== 'void') {
       // eye slash
       ctx.strokeStyle = L.accent; ctx.lineWidth = 2.2 * s;
       limb(ctx, x + fc * r * 0.15, y - r * 0.12, x + fc * r * 0.7, y - r * 0.02);

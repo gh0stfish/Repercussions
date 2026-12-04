@@ -88,6 +88,8 @@
 
     applyHit(att, def, move, game, hb) {
       if (def.invulnerable || def.dead) return;
+      // a counter stance (boss) turns the blow aside and answers it
+      if (def.counterArmed && def.counterArmed(att, move, game)) { att.moveHit = true; return; }
       const fx = REP.Game.effects;
       const dirToAtt = Math.sign(att.x - def.x) || -def.facing;
       const fromFront = dirToAtt === def.facing;
@@ -113,6 +115,7 @@
         return;
       }
       if (blocking) {
+        if (def.bossCtl) def.bossCtl.onBlock(att, move);
         const breaks = move.guardBreak || def.stamina - move.guardDamage <= 0;
         if (breaks) {
           def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.3));
@@ -177,6 +180,7 @@
       const kb = move.knockback * (heavyweight ? 0.65 : 1);
       const stun = Math.round(move.stun * (heavyweight && move.kind === 'light' ? 0.78 : 1));
 
+      if (move.realityBreak && att.bossCtl) att.bossCtl.onRealityHit();
       if (def.hp <= 0) {
         this.kill(att, def, move, game);
       } else if (move.knockdown || !def.grounded || def.comboTaken >= (heavyweight ? 5 : 7)) {
@@ -203,6 +207,8 @@
     },
 
     kill(att, def, move, game) {
+      // the boss's first two forms transform instead of falling
+      if (def.bossCtl && def.bossCtl.interceptKO(att, def)) return;
       def.hp = 0;
       def.dead = true;
       def.knockDown(att.facing * Math.max(move.knockback, 7), Math.max(move.lift || 0, 6.5));
@@ -247,9 +253,9 @@
       const dmg = Math.round(G.damage * scaling * (att.def.stats.power ? 0.85 + att.def.stats.power * 0.05 : 1));
       v.hp = Math.max(0, v.hp - dmg);
       game.registerHit(att, v, dmg);
-      if (v.hp <= 0) { v.dead = true; v.knockDown(att.facing * 6, 4); game.onKO(att, v); }
-      else v.knockDown(att.facing * 5, 3.5);
-      v.y = 0.01;
+      if (v.hp <= 0 && v.bossCtl && v.bossCtl.interceptKO(att, v)) { /* transforming */ }
+      else if (v.hp <= 0) { v.dead = true; v.knockDown(att.facing * 6, 4); game.onKO(att, v); v.y = 0.01; }
+      else { v.knockDown(att.facing * 5, 3.5); v.y = 0.01; }
       game.hitstop = Math.max(game.hitstop, 8);
       REP.Renderer.addShake(10);
       if (game.effects) {

@@ -52,6 +52,7 @@
       REP.Renderer.setArena(this.opts.arena);
       this.effects = new REP.Effects();
       this.effects.lowQuality = !!this.settings.lowQuality;
+      this.hazards = new REP.Hazards();
       REP.Renderer.flat = !!this.settings.lowQuality;
       this.roundsToWin = this.opts.rounds;
       this.roundWins = [0, 0];
@@ -88,6 +89,7 @@
 
     stop() {
       this.running = false;
+      REP.Renderer.camOverride = null; REP.Renderer.reality = null;
       cancelAnimationFrame(this.raf);
       REP.Input.unmount();
       if (REP.Audio && REP.Audio.stopMusic) REP.Audio.stopMusic();
@@ -104,6 +106,15 @@
         new REP.Fighter(o.p2, 1, { ai: true, hpMul: (o.hpMul2 || 1) * (diff ? diff.hp : 1) })
       ];
       this.sources = [REP.Input, this.makeAI(this.fighters[1], this.fighters[0])];
+      // Campaign final boss: one continuous three-form encounter.
+      this.boss = null;
+      if (this.hazards) this.hazards.clear();
+      REP.Renderer.camOverride = null;
+      REP.Renderer.reality = null;
+      if (o.boss && REP.Boss) {
+        this.boss = new REP.Boss.BossController(this, this.fighters[1], this.fighters[0], { hpMul: (o.hpMul2 || 1) * (diff ? diff.hp : 1), difficulty: o.difficulty });
+        if (!o.dummy) this.sources[1] = this.boss.makeAI({ difficulty: o.difficulty || this.settings.difficulty, personality: 'tactical' });
+      }
       this.timer = ROUND_TIME;
       this.timerInfinite = !!o.infiniteTime;
       this.frame = 0;
@@ -112,7 +123,8 @@
       this.combo = { by: -1, hits: 0, dmg: 0, timer: 0 };
       this.phase = 'intro';
       this.phaseTime = 0;
-      this.announce(`ROUND ${this.round}`, 60, { sub: this.round === 1 ? (o.title || REP.Renderer.arena.name).toUpperCase() : (this.round === 3 ? 'FINAL ROUND' : null) });
+      if (o.boss) this.announce('VHARZUN', 60, { sub: 'THE FINAL BATTLE · THREE FORMS' });
+      else this.announce(`ROUND ${this.round}`, 60, { sub: this.round === 1 ? (o.title || REP.Renderer.arena.name).toUpperCase() : (this.round === 3 ? 'FINAL ROUND' : null) });
       REP.Renderer.resetCamera(700);
       this.alpha = 1;
       if (REP.Audio && REP.Audio.play) REP.Audio.play('round');
@@ -140,6 +152,7 @@
 
     onKO(att, def) {
       if (this.phase !== 'fight') return;
+      if (this.boss && def === this.boss.f) this.boss.onFinalKO();
       this.slowmo = 80;
       this.hitstop = Math.max(this.hitstop, 14);
       REP.Renderer.addShake(16);
@@ -162,6 +175,16 @@
 
       for (let i = 0; i < this.fighters.length; i++) this.fighters[i].snapshot();
       REP.Renderer.snapshotCamera();
+      // Time Lock counts game time (hit-stop included), so it lasts exactly
+      // 180 steps = 3 seconds, and always ends.
+      for (let i = 0; i < this.fighters.length; i++) {
+        const f = this.fighters[i];
+        if (f.timeLock > 0 && --f.timeLock === 0) {
+          if (this.sources[i] === REP.Input) REP.Input.clearBuffer(); // control returns cleanly
+          if (this.effects) this.effects.shatter(f.x, f.z, f.height * 0.6, '#8fe3ff');
+          if (REP.Audio && REP.Audio.play) REP.Audio.play('unlock');
+        }
+      }
       // Hit-stop: freeze the fighters for a few frames to sell the impact.
       // It always counts down, and the combat code caps it, so it can never
       // freeze the game. Input buffers are not aged while frozen.
@@ -194,6 +217,8 @@
         f.control(src, opp);
         f.update();
       }
+      if (this.boss) this.boss.update(this);
+      this.hazards.update(this);
       REP.Combat.resolve(this);
       this.effects.update(this.fighters);
       REP.Renderer.updateCamera(this.fighters);
@@ -207,6 +232,9 @@
       if (a.hp > b.hp) winner = 0; else if (b.hp > a.hp) winner = 1;
       if (winner >= 0) this.roundWins[winner]++;
       this.phase = 'roundEnd';
+      this.hazards.clear();
+      for (const f of this.fighters) if (f.timeLock > 0) f.timeLock = 1;
+      if (this.boss) { this.boss.abort(); REP.Renderer.camOverride = null; }
       this.phaseTime = 0;
       this.lastRoundWinner = winner;
       this.endReason = reason;

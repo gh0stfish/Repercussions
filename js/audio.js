@@ -138,6 +138,62 @@
       tone({ f: 1200, to: 2400, type: 'square', bp: 2600, q: 5, v: 0.1, dur: 0.06 });
       noise({ type: 'highpass', f: 5000, v: 0.28, dur: 0.05 });
     },
+    /* ---- Vharzun ---- */
+    summon() { // a shimmering rise of glassy partials
+      for (let i = 0; i < 4; i++) tone({ f: 520 * (1 + i * 0.5), to: 1040 * (1 + i * 0.5), type: 'sine', v: 0.07, dur: 0.35, delay: i * 0.04 });
+      noise({ type: 'highpass', f: 6000, v: 0.08, dur: 0.3 });
+    },
+    summonBig() {
+      tone({ f: 110, to: 220, type: 'sawtooth', lp: 600, lpTo: 2400, v: 0.2, dur: 0.6 });
+      for (let i = 0; i < 5; i++) tone({ f: 440 * (1 + i * 0.5), to: 880 * (1 + i * 0.5), type: 'sine', v: 0.06, dur: 0.55, delay: i * 0.05 });
+    },
+    vanish() { tone({ f: 1800, to: 500, type: 'sine', v: 0.08, dur: 0.25 }); noise({ type: 'highpass', f: 5000, to: 1500, v: 0.12, dur: 0.18 }); },
+    throw() { noise({ type: 'bandpass', f: 1200, to: 3800, q: 1.5, v: 0.3, dur: 0.2 }); tone({ f: 600, to: 1400, type: 'triangle', v: 0.08, dur: 0.15 }); },
+    stance() { tone({ f: 330, type: 'sine', v: 0.1, dur: 0.5 }); tone({ f: 495, type: 'sine', v: 0.06, dur: 0.5, delay: 0.05 }); },
+    lockCharge() { // a ticking clock winding up
+      for (let i = 0; i < 6; i++) tone({ f: 1500 + i * 120, type: 'square', bp: 2500, q: 8, v: 0.06, dur: 0.03, delay: i * 0.12 });
+      tone({ f: 120, to: 480, type: 'sine', v: 0.14, dur: 0.75 });
+    },
+    lockFire() { tone({ f: 900, to: 300, type: 'triangle', v: 0.16, dur: 0.3 }); noise({ type: 'bandpass', f: 2000, q: 2, v: 0.15, dur: 0.15 }); },
+    lockHit() { // a bell stopped dead
+      tone({ f: 1320, type: 'sine', v: 0.18, dur: 0.9 }); tone({ f: 1980, type: 'sine', v: 0.08, dur: 1.2 });
+      tone({ f: 60, to: 40, type: 'sine', v: 0.5, dur: 0.4 });
+    },
+    unlock() { tone({ f: 1980, to: 2640, type: 'sine', v: 0.08, dur: 0.18 }); noise({ type: 'highpass', f: 6000, v: 0.1, dur: 0.12 }); },
+    flight() { noise({ type: 'lowpass', f: 300, to: 1200, v: 0.35, dur: 0.6 }); tone({ f: 70, to: 140, type: 'sine', v: 0.3, dur: 0.6 }); },
+    bombWarn() { tone({ f: 880, type: 'square', lp: 2000, v: 0.08, dur: 0.07 }); tone({ f: 660, type: 'square', lp: 2000, v: 0.08, dur: 0.07, delay: 0.09 }); },
+    bombExplode() {
+      noise({ type: 'lowpass', f: 1600, to: 200, v: 0.7, dur: 0.5 });
+      tone({ f: 90, to: 30, type: 'sine', v: 0.7, dur: 0.45 });
+    },
+    teleport() { tone({ f: 200, to: 1600, type: 'sawtooth', lp: 1800, v: 0.1, dur: 0.22 }); noise({ type: 'bandpass', f: 800, to: 3000, q: 2, v: 0.15, dur: 0.22 }); },
+    appear() { tone({ f: 1600, to: 200, type: 'sawtooth', lp: 1800, v: 0.1, dur: 0.18 }); noise({ type: 'lowpass', f: 900, v: 0.25, dur: 0.15 }); },
+    ward() { tone({ f: vary(220), type: 'square', bp: 700, q: 3, v: 0.16, dur: 0.16 }); tone({ f: vary(1100), type: 'triangle', v: 0.1, dur: 0.25 }); noise({ type: 'highpass', f: 3000, v: 0.15, dur: 0.05 }); },
+    reality() { // glass and a reversed swell
+      noise({ type: 'highpass', f: 2500, to: 7000, v: 0.4, dur: 0.6 });
+      tone({ f: 40, to: 160, type: 'sawtooth', lp: 400, lpTo: 1600, v: 0.35, dur: 0.8 });
+      for (let i = 0; i < 5; i++) tone({ f: 2000 + Math.random() * 2500, type: 'sine', v: 0.06, dur: 0.3, delay: i * 0.07 });
+    },
+    transform1() {
+      tone({ f: 55, to: 110, type: 'sawtooth', lp: 300, lpTo: 1400, v: 0.4, dur: 1.6 });
+      noise({ type: 'lowpass', f: 200, to: 1800, v: 0.35, dur: 1.6 });
+      tone({ f: 80, to: 45, type: 'sine', v: 0.6, dur: 0.5, delay: 1.2 });
+    },
+    transform2() {
+      tone({ f: 40, to: 120, type: 'sawtooth', lp: 200, lpTo: 2000, v: 0.45, dur: 2.4 });
+      tone({ f: 43, to: 127, type: 'sawtooth', lp: 200, lpTo: 2000, v: 0.3, dur: 2.4 });
+      noise({ type: 'bandpass', f: 300, to: 2500, q: 0.7, v: 0.4, dur: 2.4 });
+    },
+    roar() {
+      noise({ type: 'bandpass', f: 400, to: 160, q: 0.8, v: 0.9, dur: 1.0 });
+      tone({ f: 95, to: 50, type: 'sawtooth', lp: 900, v: 0.45, dur: 1.0 });
+      tone({ f: 60, to: 30, type: 'sine', v: 0.7, dur: 0.9 });
+    },
+    bossDefeat() {
+      noise({ type: 'lowpass', f: 2500, to: 100, v: 0.6, dur: 2.2 });
+      tone({ f: 220, to: 27, type: 'sawtooth', lp: 1800, lpTo: 100, v: 0.35, dur: 2.4 });
+      for (let i = 0; i < 6; i++) tone({ f: 1760 - i * 180, type: 'sine', v: 0.05, dur: 0.6, delay: 0.3 + i * 0.18 });
+    },
     guardBreak() {
       tone({ f: 900, to: 180, type: 'sawtooth', lp: 3000, lpTo: 400, v: 0.3, dur: 0.35 });
       noise({ type: 'bandpass', f: 3000, to: 600, q: 0.8, v: 0.5, dur: 0.3 });

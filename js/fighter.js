@@ -156,7 +156,7 @@
     }
 
     setState(s) {
-      if (this.state === s && s !== 'attack') return;
+      if (this.state === s && s !== 'attack' && s !== 'scripted') return;
       Pose.copy(this.pose, this._prevPose); // blend out of the previous pose
       this._prevPose.rot = wrapAngle(this._prevPose.rot); // a finished flip is upright again
       this.blendIn = 1;

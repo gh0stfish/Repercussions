@@ -166,8 +166,12 @@
         arena: this.arenaFor(c),
         difficulty: this.difficultyFor(c),
         personality: def.personality,
-        rounds: 2,
-        hpMul2: boss ? 1.35 : 1,
+        // The final boss is one continuous three-form encounter: a single
+        // "round" with no timer, won only when the third form falls.
+        rounds: boss ? 1 : 2,
+        boss,
+        infiniteTime: boss,
+        hpMul2: 1,
         title: boss ? 'VHARZUN, THE COLLECTOR' : `CHAMPION ${c.index + 1} OF ${ROSTER_SIZE} · ${def.name}`,
         onEnd
       };

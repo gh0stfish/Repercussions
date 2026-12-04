@@ -89,6 +89,45 @@
       }
     }
 
+    /* ---- supernatural effects (boss) ---- */
+    /** Motes of light drawn inward to a point (summoning, charging). */
+    converge(x, z, h, color) {
+      const n = this.lowQuality ? 6 : 12;
+      for (let i = 0; i < n; i++) {
+        const a = rand(0, Math.PI * 2), r = rand(40, 75), life = Math.round(rand(14, 20));
+        this.add({ type: 'mote', x: x + Math.cos(a) * r, z, h: h + Math.sin(a) * r * 0.8, vx: -Math.cos(a) * r / life, vh: -Math.sin(a) * r * 0.8 / life, noDrag: true, max: life, size: rand(1.6, 3), color });
+      }
+    }
+    /** A summoned weapon breaking apart into light. */
+    shatter(x, z, h, color) {
+      const n = this.lowQuality ? 6 : 14;
+      for (let i = 0; i < n; i++) this.add({ type: 'shard', x: x + rand(-20, 20), z, h: h + rand(-20, 20), vx: rand(-3.5, 3.5), vh: rand(-1, 5), max: rand(16, 26), color, size: rand(2, 4.5), rot: rand(0, 6), vr: rand(-0.4, 0.4) });
+      this.add({ type: 'ring', x, z, h, max: 12, size: 46, color });
+    }
+    /** Rising wisps (transformations, stances). */
+    mist(x, z, h, color) {
+      this.add({ type: 'mote', x, z, h, vx: rand(-0.5, 0.5), vh: rand(0.8, 2), max: rand(20, 34), size: rand(2, 4.5), color, soft: true });
+    }
+    /** Teleport smoke: dark expanding puffs with crimson sparks. */
+    smoke(x, z, sc) {
+      const n = this.lowQuality ? 5 : 10;
+      for (let i = 0; i < n; i++) this.add({ type: 'puff', x: x + rand(-18, 18), z, h: rand(10, 120) * (sc || 1) / 1.32, vx: rand(-1.2, 1.2), vh: rand(-0.3, 1), max: rand(20, 32), size: rand(10, 20), color: 'rgba(14,6,9,' });
+      for (let i = 0; i < 6; i++) this.add({ type: 'spark', x, z, h: rand(30, 110), vx: rand(-4, 4), vh: rand(-2, 4), max: rand(10, 18), color: '#ff2a44', size: 2 });
+    }
+    /** Bomb / dive blast. */
+    explosion(x, z, r, noFlash) {
+      this.add({ type: 'flash', x, z, h: 14, max: 12, size: r * 1.3, rot: rand(0, 6), color: '#fff3c4', accent: '#ff2a44' });
+      this.add({ type: 'ring', x, z, h: 0, max: 18, size: r * 2.2, color: '#ffd27a', flat: true });
+      const n = this.lowQuality ? 6 : 12;
+      for (let i = 0; i < n; i++) this.add({ type: 'puff', x: x + rand(-r * 0.6, r * 0.6), z, h: rand(4, 40), vx: rand(-1.6, 1.6), vh: rand(0.5, 2.2), max: rand(22, 36), size: rand(12, 22), color: 'rgba(24,10,12,' });
+      for (let i = 0; i < n; i++) this.add({ type: 'spark', x, z, h: 10, vx: rand(-6, 6), vh: rand(3, 10), max: rand(14, 24), color: i % 2 ? '#ffd27a' : '#ff2a44', size: rand(2, 3.5) });
+      if (!noFlash) { this.screenFlash = Math.max(this.screenFlash, 2); this.screenFlashColor = '#ffd27a'; }
+    }
+    /** Absolute Guard: a crimson ward flares where the blow lands. */
+    ward(x, z, h) {
+      this.add({ type: 'ward', x, z, h, max: 14, size: 52 });
+    }
+
     shockwave(x, z, power = 1) {
       this.add({ type: 'ring', x, z, h: 0, max: 22, size: 110 * power, color: '#ff2a44', flat: true });
       this.add({ type: 'ring', x, z, h: 0, max: 16, size: 70 * power, color: '#ffffff', flat: true });
@@ -141,7 +180,7 @@
         if (p.vx !== undefined) {
           p.x += p.vx; p.h += p.vh;
           if (p.type === 'spark' || p.type === 'shard' || p.type === 'ink') { p.vh -= 0.45; p.vx *= 0.96; if (p.h < 0) { p.h = 0; p.vh *= -0.3; p.vx *= 0.6; } }
-          else { p.vx *= 0.93; p.vh *= 0.95; }
+          else if (!p.noDrag) { p.vx *= 0.93; p.vh *= 0.95; }
           if (p.vr) p.rot += p.vr;
         }
         if (p.age >= p.max) this.parts.splice(i, 1);
@@ -161,6 +200,10 @@
           const q = this.pos(R, p), k = p.age / p.max;
           ctx.strokeStyle = p.color; ctx.globalAlpha = 1 - k; ctx.lineWidth = 6 * (1 - k) + 1;
           ctx.beginPath(); ctx.ellipse(q.x, q.y, p.size * (0.3 + k) * q.ds, p.size * 0.22 * (0.3 + k) * q.ds, 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (p.type === 'puff') {
+          const q = this.pos(R, p), k = p.age / p.max;
+          ctx.fillStyle = p.color + (0.6 * (1 - k)).toFixed(3) + ')';
+          ctx.beginPath(); ctx.arc(q.x, q.y, p.size * (0.6 + k * 1.1) * q.ds, 0, Math.PI * 2); ctx.fill();
         } else if (p.type === 'dust') {
           const q = this.pos(R, p), k = p.age / p.max;
           ctx.fillStyle = p.color + (0.35 * (1 - k)).toFixed(3) + ')';
@@ -246,6 +289,26 @@
           ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(0, -4 * (1 - k) - 1); ctx.lineTo(len, 0); ctx.lineTo(0, 4 * (1 - k) + 1); ctx.closePath(); ctx.fill();
           ctx.fillStyle = '#fff';
           ctx.beginPath(); ctx.moveTo(-len * 0.8, 0); ctx.lineTo(0, -1.5); ctx.lineTo(len * 0.8, 0); ctx.lineTo(0, 1.5); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        } else if (p.type === 'mote') {
+          const q = this.pos(R, p);
+          ctx.globalAlpha = (p.soft ? 0.7 : 1) * (k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8);
+          ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.arc(q.x, q.y, p.size * q.ds, 0, Math.PI * 2); ctx.fill();
+        } else if (p.type === 'ward') {
+          // hexagonal ward segment facing the blow
+          const q = this.pos(R, p), s = p.size * (0.8 + k * 0.4) * q.ds;
+          ctx.save(); ctx.translate(q.x, q.y);
+          ctx.globalAlpha = 1 - k;
+          ctx.strokeStyle = '#ff2a44'; ctx.lineWidth = 3 * (1 - k) + 1;
+          ctx.fillStyle = 'rgba(208,20,44,0.18)';
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; ctx.lineTo(Math.cos(a) * s * 0.55, Math.sin(a) * s); }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.strokeStyle = '#ffd0d6'; ctx.lineWidth = 1;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6; ctx.lineTo(Math.cos(a) * s * 0.3, Math.sin(a) * s * 0.55); }
+          ctx.closePath(); ctx.stroke();
           ctx.restore();
         } else if (p.type === 'ink') {
           // a brush blot that stretches along its motion and dries on the floor
