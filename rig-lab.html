@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0a0a0b">
+  <title>REPERCUSSION — Rig Lab</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="js/rig/lab.css">
+</head>
+<body class="in-game rig-lab">
+  <!-- Rig Lab: a hidden test bench for sprite-rigged fighters. Not linked from the game.
+       It runs the real game code; progress, unlocks and stats are never saved from here. -->
+  <div id="app">
+    <section class="screen active" id="screen-game" data-screen="game">
+      <canvas id="game-canvas"></canvas>
+      <div id="hud"></div>
+      <div id="touch-controls"></div>
+      <div id="game-overlay"></div>
+    </section>
+  </div>
+
+  <div id="lab-bar" hidden>
+    <button type="button" data-act="rig" title="Sprite rig on/off (R)">Rig</button>
+    <button type="button" data-act="bones" title="Skeleton overlay (B)">Bones</button>
+    <button type="button" data-act="speed" title="Game speed (G)">1×</button>
+    <button type="button" data-act="tune" title="Tune parts (T)">Tune</button>
+    <button type="button" data-act="setup" title="Change fighters / arena (M)">Setup</button>
+  </div>
+
+  <aside id="lab-tune" hidden>
+    <header><b>Tune parts</b><button type="button" data-act="tune" aria-label="Close">✕</button></header>
+    <label>Part <select id="tune-slot"></select></label>
+    <div id="tune-fields"></div>
+    <label class="chk"><input type="checkbox" id="tune-rim" checked> Light outline</label>
+    <label class="chk"><input type="checkbox" id="tune-sprites" checked> Show sprites</label>
+    <div class="row">
+      <button type="button" id="tune-reset">Reset part</button>
+      <button type="button" id="tune-reset-all">Reset all</button>
+    </div>
+    <button type="button" id="tune-copy" class="wide">Copy settings (JSON)</button>
+    <textarea id="tune-json" rows="4" readonly hidden></textarea>
+    <p class="hint">Tip: set speed to 0× to freeze a pose while you tune. Changes are kept in this browser only.</p>
+  </aside>
+
+  <div id="lab-setup" class="game-modal" hidden>
+    <div class="modal-card lab-card">
+      <div class="result-kicker">SECRET · RIG LAB</div>
+      <h3>Sprite rig test bench</h3>
+      <p class="lab-sub">The Duelist is drawn from your painted parts, pinned to the game's skeleton. Every move, block, parry, dodge, crouch, grab and knockdown is the real game. Nothing here touches your save.</p>
+      <div class="lab-grid">
+        <label>You <select id="lab-p1"></select></label>
+        <label>Opponent <select id="lab-p2"></select></label>
+        <label>Arena <select id="lab-arena"></select></label>
+        <label>Opponent mode <select id="lab-mode">
+          <option value="dummy">Training dummy (stands still)</option>
+          <option value="easy">AI · Easy</option>
+          <option value="normal" selected>AI · Normal</option>
+          <option value="hard">AI · Hard</option>
+          <option value="brutal">AI · Brutal</option>
+          <option value="boss">Vharzun boss · three forms</option>
+        </select></label>
+        <label>Rounds to win <select id="lab-rounds"><option>1</option><option selected>2</option><option>3</option></select></label>
+        <label class="chk"><input type="checkbox" id="lab-endless" checked> Endless health &amp; time</label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn primary" id="lab-go">Fight</button>
+        <a class="btn" href="index.html">Back to game</a>
+      </div>
+      <p class="hint">Keys: A/D move · W/Space jump · S crouch · J light · K heavy · L block · I grab · Q/E dodge · P pause.
+        Lab: R rig · B bones · G speed · T tune · M setup. Touch controls appear on touch screens.</p>
+    </div>
+  </div>
+
+  <script src="js/utils.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/movesets.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/arts.js"></script>
+  <script src="js/animations.js"></script>
+  <script src="js/fighter.js"></script>
+  <script src="js/effects.js"></script>
+  <script src="js/hazards.js"></script>
+  <script src="js/combat.js"></script>
+  <script src="js/inkart.js"></script>
+  <script src="js/stages.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/boss.js"></script>
+  <script src="js/campaign.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/rig/sprite-rig.js"></script>
+  <script src="js/rig/duelist-rig.js"></script>
+  <script src="js/rig/lab.js"></script>
+</body>
+</html>
