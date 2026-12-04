@@ -66,6 +66,8 @@
       this.last = performance.now();
       this.acc = 0;
       this.frameAvg = 16.7; this.slowFrames = 0; this.autoLow = 0;
+      // how the match is won (feeds the coin rewards)
+      this.mstats = { p: [{}, {}], perfect: 0, hpLeft: 0, seconds: 0 };
       this._musicForm = -1;
       if (REP.Audio && REP.Audio.startMusic) REP.Audio.startMusic(this.opts.arena);
       const loop = (now) => {
@@ -117,10 +119,12 @@
       const o = this.opts;
       const diff = REP.AI && REP.AI.DIFFICULTY[o.difficulty || this.settings.difficulty];
       this.fighters = [
-        new REP.Fighter(o.p1, 0, { ai: false }),
-        new REP.Fighter(o.p2, 1, { ai: true, hpMul: (o.hpMul2 || 1) * (diff ? diff.hp : 1) })
+        new REP.Fighter(o.p1, 0, { ai: false, hpMul: o.hpMul1 || 1, dmgMul: o.dmgMul1 || 1 }),
+        new REP.Fighter(o.p2, 1, { ai: true, hpMul: (o.hpMul2 || 1) * (diff ? diff.hp : 1), dmgMul: o.dmgMul2 || 1 })
       ];
       this.sources = [REP.Input, this.makeAI(this.fighters[1], this.fighters[0])];
+      // chi powers (Story mode): the player learns one in chapter three, some champions wield one
+      if (REP.Chi) { if (o.chi1) REP.Chi.attach(this.fighters[0], o.chi1); if (o.chi2) REP.Chi.attach(this.fighters[1], o.chi2, { gain: o.chiGain2 || 1 }); }
       // Campaign final boss: one continuous three-form encounter.
       this.boss = null;
       if (this.hazards) this.hazards.clear();
@@ -158,9 +162,19 @@
       if (this.effects) this.effects.text(f.x, f.z, f.y + f.height + 18, str, color, big);
     },
 
+    /** Count a match event for a side (hits, counters, parries, throws, spam...). */
+    track(side, key, n) {
+      const s = this.mstats && this.mstats.p[side];
+      if (s) s[key] = (s[key] || 0) + (n === undefined ? 1 : n);
+    },
+
     registerHit(att, def, dmg) {
       const c = this.combo;
       if (c.by === att.side && c.timer > 0) { c.hits++; c.dmg += dmg; } else { c.by = att.side; c.hits = 1; c.dmg = dmg; }
+      this.track(att.side, 'hits');
+      const ms = this.mstats && this.mstats.p[att.side];
+      if (ms) ms.maxCombo = Math.max(ms.maxCombo || 0, c.hits);
+      if (REP.Chi) REP.Chi.onHit(att, def);
       c.timer = 70;
       // the running count lives in the HUD; no per-hit popups over the fighters
     },
@@ -233,6 +247,7 @@
         f.update();
       }
       if (this.boss) this.boss.update(this);
+      if (REP.Chi) REP.Chi.update(this);
       REP.Renderer.tickReality();
       this.hazards.update(this);
       REP.Combat.resolve(this);
@@ -275,6 +290,11 @@
       this.lastRoundWinner = winner;
       this.endReason = reason;
       const perfect = winner >= 0 && this.fighters[winner].hp >= this.fighters[winner].maxHp;
+      if (this.mstats) {
+        if (perfect && winner === 0) this.mstats.perfect++;
+        this.mstats.seconds += this.frame / 60;
+        this.mstats.hpLeft = a.hp / a.maxHp;
+      }
       this.announce(reason === 'time' ? 'TIME' : 'K.O.', 100, { burst: reason !== 'time', size: 128, sub: perfect ? 'PERFECT' : null });
       if (this.roundWins[0] >= this.roundsToWin || this.roundWins[1] >= this.roundsToWin) this.matchOver = true;
     },
@@ -341,14 +361,14 @@
     },
 
     quit() {
-      const back = this.opts.mode === 'campaign' ? 'campaign' : (this.opts.mode === 'versus' ? 'versus' : 'menu');
+      const back = this.opts.quitTo || (this.opts.mode === 'campaign' ? 'campaign' : (this.opts.mode === 'versus' ? 'versus' : 'menu'));
       REP.UI.go(back);
     },
 
     showResult(playerWon) {
       const ov = document.getElementById('game-overlay');
       if (REP.Audio && REP.Audio.setPaused) REP.Audio.setPaused(true);
-      const res = { playerWon, opts: this.opts, roundWins: this.roundWins.slice() };
+      const res = { playerWon, opts: this.opts, roundWins: this.roundWins.slice(), stats: this.mstats };
       if (playerWon) {
         // Feeds the Flawless and Brutal Honesty achievements.
         const st = REP.Storage.getStats();

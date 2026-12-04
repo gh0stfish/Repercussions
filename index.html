@@ -35,13 +35,49 @@
           <div class="menu-record" id="menu-record" aria-live="polite"></div>
         </header>
         <nav class="menu-nav">
-          <button class="menu-btn" data-nav="campaign"><span class="mb-num">01</span><span class="mb-label">Campaign</span></button>
-          <button class="menu-btn" data-nav="versus"><span class="mb-num">02</span><span class="mb-label">Versus</span></button>
-          <button class="menu-btn" data-nav="collection"><span class="mb-num">03</span><span class="mb-label">Character Collection</span></button>
-          <button class="menu-btn" data-nav="settings"><span class="mb-num">04</span><span class="mb-label">Settings</span></button>
+          <button class="menu-btn" data-nav="story"><span class="mb-num">01</span><span class="mb-label">Story</span></button>
+          <button class="menu-btn" data-nav="campaign"><span class="mb-num">02</span><span class="mb-label">Campaign</span></button>
+          <button class="menu-btn" data-nav="versus"><span class="mb-num">03</span><span class="mb-label">Versus</span></button>
+          <button class="menu-btn" data-nav="collection"><span class="mb-num">04</span><span class="mb-label">Character Collection</span></button>
+          <button class="menu-btn" data-nav="settings"><span class="mb-num">05</span><span class="mb-label">Settings</span></button>
         </nav>
       </div>
       <div class="menu-footer">Every blow has a repercussion.</div>
+    </section>
+
+    <!-- ============ STORY: world map, fighter creator, Dojo, Blacksmith ============ -->
+    <section class="screen story-screen" id="screen-story" data-screen="story">
+      <div class="story-body" id="story-body"></div>
+    </section>
+
+    <section class="screen" id="screen-forge" data-screen="forge">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="story" aria-label="Back">&#8592;</button>
+        <h2>Your Fighters</h2>
+        <div class="head-spacer"></div>
+        <div class="coin-pill" data-coins></div>
+      </header>
+      <div class="screen-body" id="forge-body"></div>
+    </section>
+
+    <section class="screen" id="screen-dojo" data-screen="dojo">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="story" aria-label="Back">&#8592;</button>
+        <h2>Dojo</h2>
+        <div class="head-spacer"></div>
+        <div class="coin-pill" data-coins></div>
+      </header>
+      <div class="screen-body" id="dojo-body"></div>
+    </section>
+
+    <section class="screen" id="screen-smith" data-screen="smith">
+      <header class="screen-head">
+        <button class="back-btn" data-nav="story" aria-label="Back">&#8592;</button>
+        <h2>Blacksmith</h2>
+        <div class="head-spacer"></div>
+        <div class="coin-pill" data-coins></div>
+      </header>
+      <div class="screen-body" id="smith-body"></div>
     </section>
 
     <!-- ============ CAMPAIGN ============ -->
@@ -108,11 +144,13 @@
   <script src="js/weapons.js"></script>
   <script src="js/characters.js"></script>
   <script src="js/arts.js"></script>
+  <script src="js/profile.js"></script>
   <script src="js/animations.js"></script>
   <script src="js/fighter.js"></script>
   <script src="js/effects.js"></script>
   <script src="js/hazards.js"></script>
   <script src="js/combat.js"></script>
+  <script src="js/chi.js"></script>
   <script src="js/throws.js"></script>
   <script src="js/inkart.js"></script>
   <script src="js/stages.js"></script>
@@ -121,8 +159,10 @@
   <script src="js/ai.js"></script>
   <script src="js/boss.js"></script>
   <script src="js/campaign.js"></script>
+  <script src="js/story.js"></script>
   <script src="js/game.js"></script>
   <script src="js/screens.js"></script>
+  <script src="js/story-ui.js"></script>
   <script src="js/floats-sdk.js"></script>
   <script src="js/floats.js"></script>
   <script src="js/main.js"></script>

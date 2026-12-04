@@ -631,8 +631,10 @@
       ctx.fillStyle = PARCH;
       ctx.textAlign = right ? 'right' : 'left';
       const label = f.name.toUpperCase() + (f.isAI ? '' : (f.side === 0 ? '  · P1' : ''));
-      ctx.strokeText(label, right ? x + w - 4 : x + 4, y + h + 13);
-      ctx.fillText(label, right ? x + w - 4 : x + 4, y + h + 13);
+      const ly = y + h + (f.chi ? 17 : 13);
+      ctx.strokeText(label, right ? x + w - 4 : x + 4, ly);
+      ctx.fillText(label, right ? x + w - 4 : x + 4, ly);
+      if (f.chi && REP.Chi) { ctx.save(); REP.Chi.drawMeter(ctx, x + (right ? w * 0.35 : 0), y + h + 11, w * 0.65, f, right); ctx.restore(); }
     },
 
     /* ---------- announcements ---------- */
@@ -722,6 +724,16 @@
       if (opts.pose === 'victory') { f.state = 'victory'; f.stateTime = 40; }
       f.blendIn = 0;
       f.buildPose(); f.solve();
+      if (opts.face) {
+        // dialogue close-up: the head and shoulders fill the frame
+        const J = f.joints, r = (J.headR || 8) * f.scale / REP.FIGURE_SCALE;
+        const kf = H / (Math.max(6, J.headR || 8) * 4.4);
+        ctx.setTransform(kf, 0, 0, kf, W / 2 - J.headX * kf, H * 0.46 - J.headY * kf);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        void r;
+        paintFighter(ctx, f, this);
+        return f;
+      }
       const figH = 128 * f.scale;
       const k = Math.min((H * 0.78) / figH, (W * 0.62) / (60 * f.scale));
       ctx.setTransform(k, 0, 0, k, W / 2 - f.facing * 6 * k, H * 0.93);

@@ -122,6 +122,7 @@
         REP.Renderer.addShake(4);
         if (fx) fx.parry(cx, cz, ch, att.facing);
         game.popText(def, 'PARRY', '#7ad8ff');
+        if (game.track) game.track(def.side, 'parries');
         this.sfx('parry');
         att.moveHit = true;
         return;
@@ -189,6 +190,7 @@
         if (tipDist > 0.72) { clean = true; mul *= 1.15; }
       }
       mul *= SPAM_DMG[att.spamP || 0]; // spammed attacks hit softer
+      mul *= att.dmgMul || 1;
       const dmg = Math.max(1, Math.round(move.damage * scaling * mul));
       def.hp = Math.max(0, def.hp - dmg);
       def.comboTaken++;
@@ -196,6 +198,7 @@
       game.registerHit(att, def, dmg);
       if (has(att, 'lifesteal') || has(att, 'collector')) att.hp = Math.min(att.maxHp, att.hp + Math.round(dmg * 0.2));
       if (has(att, 'bleed') && (clean || counter || move.kind === 'heavy' || move.comboIndex >= 2)) def.bleed = 70;
+      if (game.track) { if (counter) game.track(att.side, 'counters'); if (route) game.track(att.side, 'routes'); }
       if (counter) game.popText(def, has(att, 'precision') ? 'PRECISION COUNTER' : 'COUNTER', '#e8c26a');
       else if (route) game.popText(def, route, att.look.accent);
       else if (clean) game.popText(def, 'CLEAN', '#f2efe9');
@@ -267,6 +270,7 @@
       att.throwHitIx = 0;
       att.setState('throw');
       game.popText(att, att.throwDef.name.toUpperCase(), att.look.accent);
+      if (game.track) game.track(att.side, 'throws');
       def.grabbedBy = att;
       def.move = null;
       def.setState('thrown');

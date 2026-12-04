@@ -84,6 +84,7 @@
     portrait,
     statBars,
     fighterPicker,
+    confirmBox,
 
     /* --------------------------- CAMPAIGN --------------------------- */
     campaign: {
@@ -218,6 +219,7 @@
       onFightEnd(res) {
         const back = () => REP.UI.go('campaign');
         const oppDef = REP.Characters.get(res.opts.p2);
+        const coins = REP.Profile.award(REP.Profile.reward(res, res.stats, { mode: 'campaign', boss: !!res.opts.boss, difficulty: res.opts.difficulty, base: res.opts.boss ? 400 : 60 }));
         if (res.playerWon) {
           const r = REP.Campaign.recordWin();
           const st = REP.Storage.getStats(); st.wins++; REP.Storage.saveStats(st);
@@ -226,13 +228,13 @@
             ? `<b>${escapeHTML(r.name)}</b> joins your collection. Weapon unlocked: <b>${escapeHTML(r.weapon)}</b>.`
             : `${escapeHTML(r.name)} is already part of your collection.`;
           if (r.completed) {
-            return { title: 'The Collector falls', message: `Vharzun's vault lies open. ${unlockLine}`, next: back, nextLabel: 'Claim victory', noRematch: true, quitLabel: 'Menu' };
+            return { title: 'The Collector falls', message: `Vharzun's vault lies open. ${unlockLine}${coins}`, next: back, nextLabel: 'Claim victory', noRematch: true, quitLabel: 'Menu' };
           }
           const c = REP.Campaign.get();
           const left = REP.Campaign.ROSTER_SIZE - c.index;
           return {
             title: `${r.name} defeated`,
-            message: `${unlockLine}<br>${left > 0 ? `${left} champion${left === 1 ? '' : 's'} remain.` : 'Only Vharzun remains.'}`,
+            message: `${unlockLine}<br>${left > 0 ? `${left} champion${left === 1 ? '' : 's'} remain.` : 'Only Vharzun remains.'}${coins}`,
             next: back, nextLabel: left > 0 ? 'Next champion' : 'Face Vharzun', noRematch: true, quitLabel: 'Campaign'
           };
         }
@@ -242,8 +244,8 @@
         return {
           title: `${oppDef.name} prevails`,
           message: reached > 0
-            ? `You fell at fight ${reached + 1}. The gauntlet starts again from the first champion.`
-            : 'The gauntlet starts again from the first champion.',
+            ? `You fell at fight ${reached + 1}. The gauntlet starts again from the first champion.${coins}`
+            : 'The gauntlet starts again from the first champion.' + coins,
           next: () => { REP.Game.stop(); REP.Game.start(REP.Campaign.fightOptions((r) => this.onFightEnd(r))); }, nextLabel: 'Start over', noRematch: true, quitLabel: 'Campaign'
         };
       }

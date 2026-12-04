@@ -90,7 +90,12 @@
       this.facing = side === 0 ? 1 : -1;
 
       const st = this.def.stats;
-      this.maxHp = Math.round(1000 * (opts.hpMul || 1) * (0.9 + (st.defense || 3) * 0.035));
+      this.maxHp = Math.round(1000 * (opts.hpMul || 1) * (this.def.hpMul || 1) * (0.9 + (st.defense || 3) * 0.035));
+      // custom fighters (and Story mode boosts) scale damage, speed and stamina use
+      this.dmgMul = (this.def.dmgMul || 1) * (opts.dmgMul || 1);
+      this.speedMul = this.def.speedMul || 1;
+      this.staMul = this.def.staMul || 1;
+      this.throwMul = (this.def.throwMul || 1) * this.dmgMul;
       this.hp = this.maxHp;
       this.hpGhost = this.hp;
       this.maxStamina = 100; this.stamina = this.maxStamina;
@@ -126,7 +131,8 @@
 
       // Martial art: stance, footwork, idle rhythm, dash style and the
       // light string (weapon strikes woven with kicks, knees, sweeps...).
-      this.art = REP.Arts.of(this.charId);
+      this.artId = REP.Arts.idOf(this.def);
+      this.art = REP.Arts.of(this.def);
       this.moves = REP.Arts.movesFor(this.def, this.weapon);
       this.gait = REP.Arts.GAITS[this.art.gait] || REP.Arts.GAITS.walk;
       this.guard = Pose.make(this.weapon.guard_pose);
@@ -321,6 +327,7 @@
 
       // ---- actions (priority: grab > heavy > light); crouch and back change them ----
       if (this.grounded) {
+        if (crouchHeld && REP.Chi && REP.Chi.ready(this) && src.consume('grab')) { REP.Chi.cast(REP.Game, this, opp); return; }
         if (this.grabCooldown <= 0 && !crouchHeld && src.consume('grab')) { this.startGrab(); return; }
         if (this.heavyCooldown <= 0 && src.consume('heavy')) {
           this.startAttack(crouchHeld ? this.moves.sweep : backHeld ? this.moves.rising : this.moves.heavy, 0);
@@ -396,7 +403,7 @@
       this.spamRec = p * (long ? 5 : 4);
       if (p > 0) {
         this.stamina = Math.max(0, this.stamina - (move.staminaCost || 6) * 0.6 * p);
-        if (was === 0 && REP.Game && REP.Game.running && REP.Game.popText) REP.Game.popText(this, 'PREDICTABLE', '#9aa3ad');
+        if (was === 0 && REP.Game && REP.Game.running && REP.Game.popText) { REP.Game.popText(this, 'PREDICTABLE', '#9aa3ad'); if (REP.Game.track) REP.Game.track(this.side, 'spam'); }
       }
     }
 
@@ -415,7 +422,7 @@
       this.queued = null; this.queuedT = 0;
       // carry a little momentum into the swing (a step-in), it decays quickly
       if (this.grounded) this.vx *= 0.5;
-      this.stamina = Math.max(0, this.stamina - (move.staminaCost || 0));
+      this.stamina = Math.max(0, this.stamina - (move.staminaCost || 0) * this.staMul);
       this.staminaDelay = 24;
       if (move.kind === 'heavy') this.heavyCooldown = move.cooldown || 0;
       this.sfx(move.kind === 'heavy' ? 'heavyWindup' : null);
@@ -439,7 +446,7 @@
       this.dashFrames = long ? 22 : MOVE.dashFrames;
       this.dashV = this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16) * (long ? 0.85 : this.dashStyle === 'slide' ? 1.08 : 1);
       this.vx = dir * this.dashV * 0.75;
-      this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8));
+      this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8) * this.staMul);
       this.staminaDelay = 30;
       this.sfx('dash');
     }
@@ -454,7 +461,7 @@
       this.setState('dodge');
       this.dodgeDir = dir > 0 ? 1 : -1;
       this.vx *= 0.25;
-      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost));
+      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost) * this.staMul);
       this.staminaDelay = 30;
       this.dodgeCool = DODGE.frames + DODGE.cooldown;
       this.sfx('dodge');

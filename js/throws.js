@@ -219,7 +219,8 @@
     T, BY_ART,
     /** The throw a fighter uses. */
     for(f) {
-      const id = (f.def && f.def.throwStyle) || BY_ART[REP.Arts && REP.Arts.CHAR_ART[f.charId]] || 'overhead';
+      const art = f.artId || (REP.Arts && REP.Arts.idOf(f.def || f.charId));
+      const id = (f.def && f.def.throwStyle) || BY_ART[art] || (REP.Arts && REP.Arts.ARTS[art] && REP.Arts.ARTS[art].throwStyle) || 'overhead';
       return T[id] || T.overhead;
     },
     /** Attacker pose at progress k. */
