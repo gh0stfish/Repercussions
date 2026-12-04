@@ -65,6 +65,7 @@
       this.paused = false;
       this.last = performance.now();
       this.acc = 0;
+      this.frameAvg = 16.7; this.slowFrames = 0; this.autoLow = 0;
       this._musicForm = -1;
       if (REP.Audio && REP.Audio.startMusic) REP.Audio.startMusic(this.opts.arena);
       const loop = (now) => {
@@ -73,6 +74,19 @@
         let dt = now - this.last;
         this.last = now;
         if (dt > 250) dt = 250; // tab was asleep; don't spiral
+        // Automatic performance mode: if frames keep arriving late for about
+        // three seconds, drop the paper overlay, then the extra particles,
+        // so slower phones keep a steady pace.
+        if (!this.paused && dt < 200) {
+          this.frameAvg = (this.frameAvg || 16.7) + (dt - (this.frameAvg || 16.7)) * 0.02;
+          this.slowFrames = this.frameAvg > 21 ? (this.slowFrames || 0) + 1 : 0;
+          if (this.slowFrames > 180 && this.autoLow < 2) {
+            this.autoLow = (this.autoLow || 0) + 1;
+            if (this.autoLow === 1) REP.Renderer.flat = true;
+            else this.effects.lowQuality = true;
+            this.slowFrames = 0; this.frameAvg = 16.7;
+          }
+        }
         if (!this.paused) {
           this.acc += this.slowmo > 0 ? dt * 0.35 : dt;
           let steps = 0;

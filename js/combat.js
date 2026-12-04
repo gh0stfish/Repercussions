@@ -10,6 +10,8 @@
   const HURT_HALF_W = 14;   // body units
   const HURT_DEPTH = 10;
   const MAX_HITSTOP = 20;
+  /** Damage multiplier by anti-spam penalty level (see Fighter.spamCheck). */
+  const SPAM_DMG = [1, 0.75, 0.55, 0.4, 0.3];
 
   // Reused boxes: resolution runs every step, so avoid allocating.
   const HB = [{}, {}];
@@ -139,11 +141,12 @@
           att.moveHit = true;
           return;
         }
-        def.stamina = Math.max(0, def.stamina - move.guardDamage * (has(def, 'collector') ? 0.7 : 1));
+        const spam = SPAM_DMG[att.spamP || 0];
+        def.stamina = Math.max(0, def.stamina - move.guardDamage * spam * (has(def, 'collector') ? 0.7 : 1));
         def.staminaDelay = 45;
-        def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.12)); // chip damage
+        def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.12 * spam)); // chip damage
         def.takeBlock(move.blockstun, att.facing * move.knockback * 0.55, move.kind === 'heavy');
-        att.vx = -att.facing * 1.6;
+        att.vx = -att.facing * (1.6 + (att.spamP || 0) * 0.9); // a read guard shoves a spammer away
         game.hitstop = Math.max(game.hitstop, move.kind === 'heavy' ? 6 : 3);
         def.hitShake = move.kind === 'heavy' ? 5 : 2;
         REP.Renderer.addShake(move.kind === 'heavy' ? 3 : 0);
@@ -185,6 +188,7 @@
         const tipDist = Math.abs(def.x - att.x) / (move.hitbox.x1 * att.scale);
         if (tipDist > 0.72) { clean = true; mul *= 1.15; }
       }
+      mul *= SPAM_DMG[att.spamP || 0]; // spammed attacks hit softer
       const dmg = Math.max(1, Math.round(move.damage * scaling * mul));
       def.hp = Math.max(0, def.hp - dmg);
       def.comboTaken++;
@@ -259,7 +263,10 @@
       // Grabs ignore blocking.
       att.moveHit = true;
       att.victim = def;
+      att.throwDef = REP.Throws.for(att);
+      att.throwHitIx = 0;
       att.setState('throw');
+      game.popText(att, att.throwDef.name.toUpperCase(), att.look.accent);
       def.grabbedBy = att;
       def.move = null;
       def.setState('thrown');
@@ -268,25 +275,41 @@
       this.sfx('grab');
     },
 
-    throwImpact(att, v) {
+    /** One hit of a throw (REP.Throws). The last hit releases the victim. */
+    throwHit(att, v, th, h) {
       const game = REP.Game;
       const G = REP.GRAB;
-      att.victim = null;
-      v.grabbedBy = null;
       const scaling = Math.max(0.5, 1 - v.comboTaken * 0.12);
-      const dmg = Math.round(G.damage * scaling * (att.def.stats.power ? 0.85 + att.def.stats.power * 0.05 : 1));
+      const power = att.def.stats.power ? 0.85 + att.def.stats.power * 0.05 : 1;
+      const dmg = Math.max(1, Math.round(G.damage * h.share * scaling * power * (att.throwMul || 1)));
       v.hp = Math.max(0, v.hp - dmg);
       game.registerHit(att, v, dmg);
-      if (v.hp <= 0 && v.bossCtl && v.bossCtl.interceptKO(att, v)) { /* transforming */ }
-      else if (v.hp <= 0) { v.dead = true; v.knockDown(att.facing * 6, 4); game.onKO(att, v); v.y = 0.01; }
-      else { v.knockDown(att.facing * 5, 3.5); v.y = 0.01; }
-      game.hitstop = Math.max(game.hitstop, 8);
-      REP.Renderer.addShake(10);
-      if (game.effects) {
-        game.effects.dust(v.x, v.z, 18, 2);
-        game.effects.impact(v.x, v.z, 20, att.facing, true, att.look.accent);
+      const last = h === th.last || v.hp <= 0;
+      const fx = game.effects;
+      if (!last) {
+        // a strike inside the hold: flash, a short stop, the victim stays held
+        v.flash = 5; v.hitShake = 5;
+        game.hitstop = Math.max(game.hitstop, 4);
+        REP.Renderer.addShake(3);
+        if (fx) fx.impact(v.x, v.z, 46 * v.scale, att.facing, false, att.look.accent);
+        this.sfx(h.fx === 'palm' || h.fx === 'squeeze' ? 'hitBody' : 'hit');
+        return;
       }
-      this.sfx('slam');
+      att.victim = null;
+      v.grabbedBy = null;
+      const vx = (h.vx !== undefined ? h.vx : 5) * att.facing, vy = h.vy !== undefined ? h.vy : 3;
+      const keep = h.keepHeight ? Math.max(0.01, v.y) : 0.01;
+      if (v.hp <= 0 && v.bossCtl && v.bossCtl.interceptKO(att, v)) { /* transforming */ }
+      else if (v.hp <= 0) { v.dead = true; v.knockDown(vx * 1.2, vy + 1); game.onKO(att, v); v.y = keep; }
+      else { v.knockDown(vx, vy); v.y = keep; }
+      const slam = h.fx === 'slam';
+      game.hitstop = Math.max(game.hitstop, slam ? 9 : 7);
+      REP.Renderer.addShake(slam ? 11 : 7);
+      if (fx) {
+        if (slam) fx.dust(v.x, v.z, 18, 2);
+        fx.impact(v.x, v.z, slam ? 20 : 44 * v.scale, att.facing, true, att.look.accent);
+      }
+      this.sfx(slam ? 'slam' : 'hitHeavy');
     },
 
     /** Keep grounded fighters from overlapping. */

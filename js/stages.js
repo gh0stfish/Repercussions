@@ -520,6 +520,15 @@
       const rnd = rngOf(seedOf(a.id, li));
       paintLayer(g, a, name, lw, H, rnd);
     }
+    // The sky and far layers barely move, so the sky is composited under
+    // the far layer once and the pair draws as a single image each frame.
+    const far = cache.layers.far, sky = cache.layers.sky;
+    const fg = far.c.getContext('2d');
+    fg.setTransform(1, 0, 0, 1, 0, 0);
+    fg.globalCompositeOperation = 'destination-over';
+    fg.drawImage(sky.c, 0, 0, far.c.width, far.c.height); // a slight stretch to the far layer's width
+    fg.globalCompositeOperation = 'source-over';
+    sky.c.width = sky.c.height = 1; // free it
     return cache;
   }
 
@@ -556,5 +565,5 @@
     g.restore();
   }
 
-  REP.Stages = { ARENAS, LAYERS, PAR, build, paintPreview, FB, rgba };
+  REP.Stages = { ARENAS, LAYERS, DRAW_LAYERS: ['far', 'mid', 'near'], PAR, build, paintPreview, FB, rgba };
 })();

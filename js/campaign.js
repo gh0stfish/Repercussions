@@ -7,6 +7,9 @@
  *  - The roster is saved when the campaign starts; continuing preserves it.
  *  - Starting a new campaign always generates a new selection.
  *  - An optional seed makes the draw reproducible (for testing).
+ *  - The fighter chosen at the start is locked in for the whole run.
+ *  - Losing any fight sends the run back to the first fight (same ten
+ *    champions, same order), like an arcade ladder.
  *  - Defeating a champion marks them defeated in this run AND permanently
  *    unlocks their character and weapon. Permanent unlocks live in a separate
  *    save slot, so abandoning or restarting a campaign never removes them.
@@ -95,12 +98,6 @@
       return order[U.clamp(base + shift, 0, order.length - 1)];
     },
 
-    setFighter(id) {
-      const c = this.get();
-      if (!c || !REP.Characters.isUnlocked(id)) return;
-      c.fighter = id;
-      this.save(c);
-    },
 
     /** Record a victory over the current opponent. Returns a summary of unlocks. */
     recordWin() {
@@ -127,11 +124,17 @@
       return result;
     },
 
+    /** A loss sends the run back to the first fight. Unlocks already earned stay. */
     recordLoss() {
       const c = this.get();
-      if (!c) return;
+      if (!c) return null;
+      const reached = c.index;
       c.losses = (c.losses || 0) + 1;
+      c.index = 0;
+      c.defeated = [];
+      c.best = Math.max(c.best || 0, reached);
       this.save(c);
+      return { reached };
     },
 
     /** Permanently unlock a character and their weapon. Returns true if new. */

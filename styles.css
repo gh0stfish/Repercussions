@@ -665,6 +665,10 @@ canvas.portrait { display: block; width: 100%; height: 100%; }
 .ladder-card.boss { width: 100px; border-color: var(--crimson-dark); background: linear-gradient(180deg, #1a0508, var(--ink)); }
 .ladder-card.boss .lc-name { color: var(--crimson-hot); }
 
+.locked-fighter { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid rgba(201, 164, 106, .35); border-radius: 6px; background: rgba(0, 0, 0, .25); }
+.locked-fighter .lf-portrait { width: 64px; height: 64px; flex: none; }
+.locked-fighter .lf-info { display: flex; flex-direction: column; gap: 2px; }
+.locked-fighter .lf-info span { font-size: 12px; opacity: .7; }
 .opp-panel { display: grid; grid-template-columns: 170px 1fr; gap: 16px; align-items: start; }
 .opp-panel.boss { border-color: var(--crimson); box-shadow: inset 0 0 60px rgba(142, 27, 35, .15); }
 .opp-art { position: relative; width: 100%; height: 220px; background: radial-gradient(circle at 50% 70%, rgba(142, 27, 35, .35), transparent 65%); border-bottom: 2px solid var(--crimson); }
