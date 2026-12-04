@@ -183,6 +183,10 @@
       sword: K.light.map((r, i) => Object.assign(weaponMove(r, SWORD, 'light', 0.9, { trail: true }), { comboIndex: i })),
       reaver: weaponMove(G.heavy, BLADE, 'heavy', 1.15, { name: 'Soul Reaver', lunge: 9, knockdown: true, cooldown: 0, damage: 150 })
     };
+    // The True Monster can't be mashed out of a wind-up: every strike carries
+    // startup armor (blows still deal 55% and are shown with an ARMOR spark).
+    const mf = COMPILED.forms[2];
+    [...mf.light, mf.heavy, COMPILED.rend].forEach((m) => { m.armor = Math.max(m.armor || 0, m.startup); });
     return COMPILED;
   }
 
@@ -304,7 +308,7 @@
         if (g < 1 && sg.d > g * 4) continue;
         const k = clamp(g * 4 - sg.d, 0, 1);
         const x1 = sg.x0 + (sg.x1 - sg.x0) * k + sway * sg.d, y1 = sg.y0 + (sg.y1 - sg.y0) * k;
-        const w0 = sg.w0 * (pass ? 0.38 : 1), w1 = sg.w1 * (pass ? 0.3 : 1);
+        const w0 = sg.w0 * (pass ? 0.3 : 1), w1 = sg.w1 * (pass ? 0.22 : 1);
         strokeTaper(ctx, sg.x0 + sway * (sg.d - 1), sg.y0, x1, y1, w0, w1);
       }
     }
@@ -385,6 +389,8 @@
    * Controller.
    * ------------------------------------------------------------------ */
   const INTERRUPT = { hitstun: 1, blockstun: 1, knockdown: 1, down: 1, stunned: 1, thrown: 1, getup: 1, defeat: 1 };
+
+  const GUARD_STATES = new Set(['idle', 'walk', 'block', 'blockstun', 'land', 'crouch']);
 
   class BossController {
     constructor(game, f, opp, opts) {
@@ -573,6 +579,19 @@
         this.game.popText(f, 'GUARD FALTERS', '#e8c26a', true);
         if (fx) fx.shatter(f.x + f.facing * 20, f.z, 80, '#ff2a44');
       }
+    }
+
+    /**
+     * Absolute Guard (form III): blows from the front are warded while he is
+     * grounded and in neutral. Counterplay: punish his attack and dive
+     * recoveries, catch him in the air, cross him up, throw him (grabs ignore
+     * guards), or keep up pressure until the guard falters (4 wards in 2.5s).
+     */
+    absoluteGuard(att, move) {
+      if (this.form !== 2 || this.guardDown > 0 || this.transforming || this.seq) return false;
+      const f = this.f;
+      if (f.y > 4 || f.floating) return false;
+      return GUARD_STATES.has(f.state);
     }
 
     onRealityHit() {
@@ -787,13 +806,13 @@
   } });
 
   /** Lift off, hover; returns the cast. */
-  const ascend = (frames, height) => ({ cast: {
+  const ascend = (frames, height, zoom) => ({ cast: {
     frames, float: true,
     onStart(f, ctl) {
       f.vy = 0;
       if (REP.Audio) REP.Audio.play('flight');
       if (fx(ctl)) fx(ctl).shockwave(f.x, f.z, 0.8);
-      REP.Renderer.camOverride = { owner: 'ability', zoom: 0.9, ground: true };
+      REP.Renderer.camOverride = { owner: 'ability', zoom: zoom || 0.88, ground: true };
     },
     onFrame(f, t) {
       const k = easeOutCubic(Math.min(1, t / frames));
@@ -972,7 +991,7 @@
     bombard: { cool: 60 * 16, steps: (ctl) => {
       const drops = [12, 34, 56, 78, 100];
       return [
-        ascend(32, 168),
+        ascend(32, 160, 0.78),
         hover(126, (f, t, c) => {
           if (drops.includes(t)) {
             const o = c.opp, A = REP.ARENA;

@@ -261,9 +261,9 @@
       const left = this.camX - this.viewW / 2;
       const ox = -(left * this.bgPar) - 20;
       const z = this.zoom || 1;
-      if (z !== 1) {
-        // zoomed: scale the backdrop about the same focus as the stage
-        if (z < 1) { ctx.fillStyle = this.arena.sky[2]; ctx.fillRect(0, 0, this.canvas.width, this.canvas.height); }
+      if (z > 1) {
+        // zoomed in: scale the backdrop about the same focus as the stage.
+        // (On a pull-back the distant backdrop stays put, so its edges never show.)
         const Z = this.zf || ZF0;
         ctx.setTransform(z, 0, 0, z, Z.x * (1 - z), Z.y * (1 - z));
       }
@@ -290,14 +290,14 @@
       ctx.beginPath();
       const vpX = this.viewW / 2, step = 90;
       const start = Math.floor((this.camX - this.viewW) / step) * step;
-      for (let wx = start; wx < this.camX + this.viewW; wx += step) {
+      for (let wx = start - this.viewW; wx < this.camX + this.viewW * 2; wx += step) {
         const bx = this.sx(wx);
         const fx = vpX + (bx - vpX) * 1.6;
         ctx.moveTo(bx, FLOOR_BACK); ctx.lineTo(fx, this.viewH + 40);
       }
       for (let i = 0; i < 5; i++) {
         const y = FLOOR_BACK + Math.pow(i / 4, 1.6) * (this.viewH - FLOOR_BACK);
-        ctx.moveTo(0, y); ctx.lineTo(this.viewW, y);
+        ctx.moveTo(-this.viewW, y); ctx.lineTo(this.viewW * 2, y);
       }
       ctx.stroke();
       // arena edge markers
@@ -307,7 +307,7 @@
         if (x > -30 && x < this.viewW + 30) ctx.fillRect(x - 2, FLOOR_BACK, 4, FLOOR_FRONT - FLOOR_BACK + 20);
       }
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(-20, FLOOR_BACK, this.viewW + 40, 3);
+      ctx.fillRect(-this.viewW, FLOOR_BACK, this.viewW * 3, 3);
       ctx.restore();
     },
 
@@ -378,6 +378,11 @@
     },
 
     /** Reality Breaker: the arena fractures into a darker state for a while. */
+    /** Advanced from the fixed-step simulation (pauses with the game). */
+    tickReality() {
+      if (this.reality && ++this.reality.t > this.reality.dur) this.reality = null;
+    },
+
     realityBreak(dur) {
       let seed = (Math.random() * 1e6) | 0;
       const rnd = () => (seed = (seed * 16807 + 11) % 2147483647) / 2147483647;
@@ -727,10 +732,6 @@
           const ff = co.focus;
           Z.x = this.sx(ff.x) * k; Z.y = (this.offY + this.groundY(ff.z) - (ff.y + 55 * ff.scale)) * k;
         } else { Z.x = this.viewW / 2 * k; Z.y = (this.offY + FLOOR_FRONT) * k; }
-      }
-      if (this.reality) {
-        this.reality.t += dt / 16.667;
-        if (this.reality.t > this.reality.dur) this.reality = null;
       }
 
       this.drawBackground(ctx);

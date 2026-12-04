@@ -93,7 +93,9 @@
       const fx = REP.Game.effects;
       const dirToAtt = Math.sign(att.x - def.x) || -def.facing;
       const fromFront = dirToAtt === def.facing;
-      const blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
+      let blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
+      // Vharzun's Absolute Guard: wards any blow from the front while he is in neutral
+      if (!blocking && fromFront && def.bossCtl && def.bossCtl.absoluteGuard(att, move)) blocking = true;
       // contact point for effects
       const cx = clamp(def.x - dirToAtt * 8, Math.min(hb.x0, hb.x1), Math.max(hb.x0, hb.x1));
       const ch = clamp((Math.max(hb.y0, def.y) + Math.min(hb.y1, def.y + def.height)) / 2, def.y + 20, def.y + def.height - 10);

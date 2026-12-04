@@ -45,6 +45,42 @@ into the light string: Muay Thai knees and roundhouses, Silat sweeps,
 taekwondo axe kicks, the sumo tachiai, savate side kicks. Somersault kicks
 replace the aerial for the acrobatic arts.
 
+## The final boss: Vharzun
+
+The campaign ends with one continuous fight against Vharzun in three forms.
+Each form has its own health bar. The fight has no rounds and no timer, and it
+is won only when the third form falls.
+
+1. **The Human.** Calm, unarmed, built on counters. He summons spectral
+   weapons that vanish after use:
+   - **Blade Dance:** a sword combo.
+   - **Spear Throw:** a thrown spear that can be blocked.
+   - **Soul Reaver:** a finisher with a greatsword.
+   - **Still Water:** a counter stance. Don't strike into it.
+2. **The Monstrous Arm.** Slower, tougher and longer-reaching:
+   - heavy jabs, hooks and a sweeping backhand
+   - **Hammerfall**, which has armour
+   - a stomp **shockwave**
+   - **Iron Counter**
+   - **Time Lock:** a charged clock orb that you can jump or dodge. If it
+     hits, you are frozen for exactly 3 seconds and take no damage.
+3. **The True Monster.** Pale, faceless, crowned with red-and-black tendrils,
+   with claws and talons:
+   - **Absolute Guard** wards any blow from the front while he is in neutral.
+     To get past it, punish his recoveries, catch him in the air, cross him up
+     or throw him. Four wards within 2.5 s makes the guard **falter**.
+   - **Reality Breaker:** a heavy punch that sometimes cracks the arena's
+     backdrop.
+   - **Aerial Bombardment:** bombs fall on marked red zones, then he dives.
+   - **Phantom Step:** a flickering tell, then he teleports behind you and
+     attacks.
+   - Flight strikes.
+   - His wind-ups carry armour.
+
+Transformations zoom the camera in and leave him untouchable while they play.
+Aerial attacks pull the camera back. All boss sounds are synthesised, and no
+external assets are used.
+
 ## Code layout
 
 | file | role |
@@ -58,4 +94,5 @@ replace the aerial for the acrobatic arts.
 | `js/combat.js`, `js/effects.js` | hitboxes, damage, blocking, grabs; particles |
 | `js/renderer.js` | arenas, fighters, HUD (rendering only) |
 | `js/input.js`, `js/ai.js` | player input and the AI opponent (same interface) |
+| `js/boss.js`, `js/hazards.js` | Vharzun's forms, abilities, AI and controller; projectiles, bombs, blasts |
 | `js/campaign.js`, `js/game.js`, `js/screens.js`, `js/main.js` | campaign rules, match flow, menus |

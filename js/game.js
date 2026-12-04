@@ -218,6 +218,7 @@
         f.update();
       }
       if (this.boss) this.boss.update(this);
+      REP.Renderer.tickReality();
       this.hazards.update(this);
       REP.Combat.resolve(this);
       this.effects.update(this.fighters);
