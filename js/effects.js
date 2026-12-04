@@ -26,7 +26,7 @@
     }
 
     /* ------------ emitters ------------ */
-    impact(x, z, h, dir, big, accent) {
+    impact(x, z, h, dir, big, accent, opt) {
       this.add({ type: 'flash', x, z, h, max: big ? 12 : 8, size: big ? 62 : 40, rot: rand(0, 6), color: '#ffffff', accent: accent || '#d0142c' });
       this.add({ type: 'slash', x, z, h, max: big ? 10 : 7, size: big ? 90 : 60, rot: rand(-0.9, -0.3) * dir, color: accent || '#ff2a44' });
       const n = this.lowQuality ? 6 : (big ? 16 : 9);
@@ -128,8 +128,8 @@
       this.add({ type: 'ward', x, z, h, max: 14, size: 52 });
     }
 
-    shockwave(x, z, power = 1) {
-      this.add({ type: 'ring', x, z, h: 0, max: 22, size: 110 * power, color: '#ff2a44', flat: true });
+    shockwave(x, z, power = 1, color) {
+      this.add({ type: 'ring', x, z, h: 0, max: 22, size: 110 * power, color: color || '#ff2a44', flat: true });
       this.add({ type: 'ring', x, z, h: 0, max: 16, size: 70 * power, color: '#ffffff', flat: true });
       this.dust(x, z, 16, 1.6 * power);
       for (let i = 0; i < 10; i++) this.add({ type: 'shard', x: x + rand(-30, 30), z, h: 2, vx: rand(-4, 4), vh: rand(3, 9), max: rand(20, 30), color: '#3a3433', size: rand(3, 6), rot: rand(0, 6), vr: rand(-0.3, 0.3) });

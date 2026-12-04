@@ -513,7 +513,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   background: radial-gradient(circle, rgba(242, 239, 233, .06) 0 40%, rgba(242, 239, 233, .1) 41% 70%, transparent 71%);
 }
 .tc-dir {
-  position: absolute;
+  position: absolute; text-align: center; line-height: 1;
   width: 36%; height: 36%;
   display: flex; align-items: center; justify-content: center;
   background: rgba(10, 10, 11, .75);
@@ -533,7 +533,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .tc-actions {
   right: calc(14px + var(--safe-r) - var(--ctl-dx));
   bottom: calc(12px + var(--safe-b) - var(--ctl-dy));
-  width: calc(206px * var(--ctl-scale) * var(--ctl-fit)); height: calc(168px * var(--ctl-scale) * var(--ctl-fit));
+  width: calc(270px * var(--ctl-scale) * var(--ctl-fit)); height: calc(168px * var(--ctl-scale) * var(--ctl-fit));
 }
 .tc-btn {
   position: absolute;
@@ -548,10 +548,11 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   padding: 0;
 }
 .tc-btn span { pointer-events: none; }
-.tc-light { left: 0; bottom: 0; width: calc(84px * var(--ctl-scale) * var(--ctl-fit)); height: calc(84px * var(--ctl-scale) * var(--ctl-fit)); border-color: var(--crimson-hot); }
+.tc-light { left: calc(66px * var(--ctl-scale) * var(--ctl-fit)); bottom: 0; width: calc(84px * var(--ctl-scale) * var(--ctl-fit)); height: calc(84px * var(--ctl-scale) * var(--ctl-fit)); border-color: var(--crimson-hot); }
 .tc-heavy { right: calc(8px * var(--ctl-scale) * var(--ctl-fit)); top: 0; background: rgba(106, 4, 20, .78); }
 .tc-block { right: 0; bottom: calc(4px * var(--ctl-scale) * var(--ctl-fit)); }
-.tc-grab { left: calc(30px * var(--ctl-scale) * var(--ctl-fit)); top: calc(6px * var(--ctl-scale) * var(--ctl-fit)); width: calc(62px * var(--ctl-scale) * var(--ctl-fit)); height: calc(62px * var(--ctl-scale) * var(--ctl-fit)); font-size: calc(12px * var(--ctl-scale) * var(--ctl-fit)); }
+.tc-dodge { left: 0; top: calc(52px * var(--ctl-scale) * var(--ctl-fit)); width: calc(62px * var(--ctl-scale) * var(--ctl-fit)); height: calc(62px * var(--ctl-scale) * var(--ctl-fit)); font-size: calc(11px * var(--ctl-scale) * var(--ctl-fit)); }
+.tc-grab { left: calc(96px * var(--ctl-scale) * var(--ctl-fit)); top: calc(6px * var(--ctl-scale) * var(--ctl-fit)); width: calc(62px * var(--ctl-scale) * var(--ctl-fit)); height: calc(62px * var(--ctl-scale) * var(--ctl-fit)); font-size: calc(12px * var(--ctl-scale) * var(--ctl-fit)); }
 .tc-btn.pressed { background: var(--crimson); transform: scale(.92); border-color: var(--white); }
 .tc-heavy.pressed { background: var(--crimson-hot); }
 .tc-block.pressed { background: var(--white); color: var(--black); }

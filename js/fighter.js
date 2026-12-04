@@ -2,7 +2,8 @@
  * Rendering lives in renderer.js; hit resolution lives in combat.js.
  *
  * States
- *   idle, walk, jump, dash          free movement
+ *   idle, walk, crouch, jump, dash  free movement (one combat lane: no free depth)
+ *   dodge                           front/back evasion out of the lane and back
  *   attack                          performing this.move (startup → active → recovery)
  *   block, blockstun                guarding
  *   hitstun, stunned                interrupted (stunned = guard broken / dizzy)
@@ -19,6 +20,21 @@
   /** Global figure size (world units per body unit). */
   const FIGURE_SCALE = 1.32;
   const ARENA = { minX: 60, maxX: 1340, minZ: 0, maxZ: 130, width: 1400, depth: 130 };
+  /** Fighters stand on one combat lane. Depth is only used by the front/back
+   *  dodge, which steps out of the lane (towards or away from the camera)
+   *  and returns: the background is never a movement surface. */
+  const LANE_Z = 65;
+  const DODGE = {
+    frames: 26,     // whole evasion
+    out: 7,         // frames to reach the dodge depth
+    back: 15,       // frame the fighter starts returning to the lane
+    dz: 54,         // depth travelled (out of reach of every attack)
+    invuln: [2, 14],// frames that evade (readable, fair window)
+    cancel: 13,     // a strike can be thrown from here (dodge follow-up)
+    cost: 10,       // stamina
+    cooldown: 12    // frames after a dodge before the next
+  };
+  const CROUCH_H = 72; // body units (standing: 118)
   const GRAVITY = 0.42;
 
   /* Movement feel (per 60 Hz step). Speeds stay as they were; only how
@@ -51,7 +67,7 @@
   const GRAB = { name: 'Grab', startup: 7, active: 4, recovery: 28, range: 34, damage: 120, throwFrames: 46, impactFrame: 33 };
 
   const INVULNERABLE = { knockdown: 1, down: 1, getup: 1, thrown: 1, defeat: 1, victory: 1 };
-  const FREE = { idle: 1, walk: 1 };
+  const FREE = { idle: 1, walk: 1, crouch: 1 };
 
   let nextId = 1;
 
@@ -68,7 +84,7 @@
       this.scale = (this.look.scale || 1) * FIGURE_SCALE;
 
       this.x = side === 0 ? 560 : 840;
-      this.z = 65;
+      this.z = LANE_Z;
       this.y = 0;                  // height above ground (positive = up)
       this.vx = 0; this.vz = 0; this.vy = 0;
       this.facing = side === 0 ? 1 : -1;
@@ -143,6 +159,11 @@
       // settle with a damped spring, so movement flows instead of locking.
       this.sec = { lean: 0, lv: 0, head: 0, hv: 0, hy: 0, yv: 0 };
       this.parryT = 0;          // frames since block was pressed (parry window)
+      this.dodgeDir = 0;        // +1 towards the camera, -1 into the scene
+      this.dodgeCool = 0;
+      this.crouchBlock = false; // guarding low
+      this.riposteT = 0;        // window after a parry: the next strike is a riposte
+      this.fromDodge = false;   // the current attack was thrown out of a dodge
       this.solve();
       // Previous-step snapshot for render interpolation.
       this.prev = { x: this.x, y: this.y, z: this.z, bodyRot: 0, pose: Pose.copy(this.pose, {}) };
@@ -170,11 +191,17 @@
     get invulnerable() {
       if (this.untouchable) return true;
       if (this.state === 'scripted' && this.script && this.script.invuln && this.script.invuln(this.stateTime)) return true;
+      if (this.state === 'dodge') return this.stateTime >= DODGE.invuln[0] && this.stateTime <= DODGE.invuln[1];
       return !!INVULNERABLE[this.state] || (this.state === 'dash' && this.stateTime < (this.dashFrames > MOVE.dashFrames ? 13 : 9));
     }
     get canAct() { return !!FREE[this.state] || this.state === 'block'; }
     get walkSpeed() { return 2.5 * (0.78 + (this.def.stats.mobility || 3) * 0.07) * (this.speedMul || 1); }
-    get height() { return (this.state === 'down' || this.state === 'knockdown' ? 30 : 118) * this.scale; }
+    get height() { return (this.state === 'down' || this.state === 'knockdown' ? 30 : this.crouched ? CROUCH_H : 118) * this.scale; }
+    /** Low profile: crouching, guarding low, or in a crouching strike. */
+    get crouched() {
+      const s = this.state;
+      return s === 'crouch' || ((s === 'block' || s === 'blockstun') && this.crouchBlock) || (s === 'attack' && !!(this.move && this.move.crouch));
+    }
 
     /** Current attack phase: 'startup' | 'active' | 'recovery' | null. */
     get phase() {
@@ -198,6 +225,8 @@
       const it = src.intent();
       const st = this.state;
       this.heldMx = it.mx; this.heldBlock = !!it.block;
+      const crouchHeld = !!it.crouch;
+      const backHeld = !!it.mx && Math.sign(it.mx) === -this.facing;
 
       // Face the opponent while free.
       if ((FREE[st] || st === 'block' || st === 'blockstun') && opp) {
@@ -205,50 +234,68 @@
         if (Math.abs(dx) > 4) this.facing = dx > 0 ? 1 : -1;
       }
 
-      // ---- inside an attack: combo chaining, buffered presses, late cancels ----
+      // ---- inside an attack: combo routes, buffered presses, late cancels ----
       if (st === 'attack') {
         const m = this.move;
         const t = this.stateTime;
         const total = m.startup + m.active + m.recovery;
         const chainOpen = t >= m.startup + m.active - 1 && t <= m.startup + m.active + m.recovery * 0.75;
+        const ground = m.kind === 'light' && !m.air;
         // Presses made early in a swing are held until the chain window opens,
         // so fast inputs are never silently dropped (rules are unchanged).
-        if (!chainOpen && m.kind === 'light' && !m.air && t >= 2 && !this.queued) {
+        if (!chainOpen && ground && t >= 2 && !this.queued) {
           if (src.consume('light')) { this.queued = 'light'; this.queuedT = 18; }
           else if (src.consume('heavy')) { this.queued = 'heavy'; this.queuedT = 18; }
         }
-        if (chainOpen) {
-          const list = this.moves.light;
+        if (chainOpen && ground) {
+          const M = this.moves;
           // only take a press when it can be used; otherwise it stays buffered
-          const canChain = m.kind === 'light' && !m.air && this.comboIndex < list.length - 1;
-          if (canChain && (this.queued === 'light' || src.consume('light'))) {
-            this.startAttack(list[this.comboIndex + 1], this.comboIndex + 1);
+          let next = null, nextI = 0, route = this.route;
+          if (m.low) {
+            // low route: low → low, or rise back into the standing string
+            if (crouchHeld && m.comboIndex < M.low.length - 1) { next = M.low[m.comboIndex + 1]; nextI = m.comboIndex + 1; route = 'low'; }
+            else if (!crouchHeld) { nextI = Math.min(1, M.light.length - 1); next = M.light[nextI]; route = 'mix'; }
+          } else if (crouchHeld) { next = M.low[0]; nextI = 0; route = 'mix'; } // high → low
+          else if (this.comboIndex < M.light.length - 1) { nextI = this.comboIndex + 1; next = M.light[nextI]; }
+          if (next && (this.queued === 'light' || src.consume('light'))) {
+            this.startAttack(next, nextI);
+            this.route = route;
             return;
           }
-          const canHeavy = m.kind === 'light' && !m.air && this.moveHit && this.heavyCooldown <= 0;
-          if (canHeavy && (this.queued === 'heavy' || src.consume('heavy'))) {
-            this.startAttack(this.moves.heavy, 0);
+          if (this.moveHit && this.heavyCooldown <= 0 && (this.queued === 'heavy' || src.consume('heavy'))) {
+            // the finisher depends on the direction held: low reap, rising strike, or the heavy
+            const fin = crouchHeld ? M.sweep : backHeld ? M.rising : M.heavy;
+            this.startAttack(fin, 0, { finisher: true });
             return;
           }
         }
         // Light attacks can be guarded out of in the last third of recovery.
         // Heavy attacks stay fully committed.
-        if (m.kind === 'light' && !m.air && it.block && t >= total - Math.ceil(m.recovery * 0.35) && this.guardBroken <= 0 && this.stamina > 0) {
+        if (ground && it.block && t >= total - Math.ceil(m.recovery * 0.35) && this.guardBroken <= 0 && this.stamina > 0) {
           this.move = null;
           this.parryWindow = 0; // cancelling into guard never parries
+          this.crouchBlock = crouchHeld;
           this.setState('block');
           return;
         }
         return;
       }
 
-      // ---- airborne: steering + one aerial attack ----
+      // ---- airborne: limited steering + one aerial attack ----
       if (st === 'jump') {
         if (this.jumpSquat > 0) return; // still taking off
         const sp = this.walkSpeed;
         this.vx = approach(this.vx, it.mx * sp * MOVE.airMax, sp * MOVE.airAccel);
-        this.vz = approach(this.vz, it.mz * sp * 0.5, sp * MOVE.airAccel * 0.6);
         if (src.consume('light') || src.consume('heavy')) this.startAttack(this.moves.air, 0);
+        return;
+      }
+
+      // ---- dodge: committed evasion; the tail can be cancelled into a strike ----
+      if (st === 'dodge') {
+        if (this.stateTime >= DODGE.cancel) {
+          if (src.consume('light')) { this.startAttack(this.moves.light[0], 0, { fromDodge: true }); return; }
+          if (this.heavyCooldown <= 0 && src.consume('heavy')) { this.startAttack(this.moves.heavy, 0, { fromDodge: true }); return; }
+        }
         return;
       }
 
@@ -259,18 +306,31 @@
       // ---- landing recovery ----
       if (this.landLag > 0) {
         this.vx = approach(this.vx, 0, this.walkSpeed * MOVE.decel);
-        this.vz = approach(this.vz, 0, this.walkSpeed * MOVE.decel);
         return;
       }
 
-      // ---- actions (priority: grab > heavy > light) ----
-      if (this.grounded) {
-        if (this.grabCooldown <= 0 && src.consume('grab')) { this.startGrab(); return; }
-        if (this.heavyCooldown <= 0 && src.consume('heavy')) { this.startAttack(this.moves.heavy, 0); return; }
-        if (src.consume('light')) { this.startAttack(this.moves.light[0], 0); return; }
+      // ---- front/back dodge ----
+      if (it.dodge && this.grounded && this.dodgeCool <= 0 && this.stamina >= DODGE.cost && this.guardBroken <= 0) {
+        this.startDodge(it.dodge);
+        if (src.ack) src.ack('dodge');
+        return;
       }
 
-      // ---- blocking ----
+      // ---- actions (priority: grab > heavy > light); crouch and back change them ----
+      if (this.grounded) {
+        if (this.grabCooldown <= 0 && !crouchHeld && src.consume('grab')) { this.startGrab(); return; }
+        if (this.heavyCooldown <= 0 && src.consume('heavy')) {
+          this.startAttack(crouchHeld ? this.moves.sweep : backHeld ? this.moves.rising : this.moves.heavy, 0);
+          return;
+        }
+        if (src.consume('light')) {
+          if (crouchHeld) { this.startAttack(this.moves.low[0], 0); this.route = 'low'; }
+          else this.startAttack(this.moves.light[0], 0);
+          return;
+        }
+      }
+
+      // ---- blocking (hold DOWN as well to guard low) ----
       if (it.block && this.grounded && this.guardBroken <= 0 && this.stamina > 0) {
         if (st !== 'block') {
           // A fresh guard opens a short parry window. Re-tapping block faster
@@ -279,50 +339,56 @@
           this.lastBlockStart = this.frame;
           this.setState('block');
         }
-        // plant the feet (quick stop), slow guarded shuffle in depth only
+        this.crouchBlock = crouchHeld;
+        // plant the feet (quick stop)
         this.vx = approach(this.vx, 0, this.walkSpeed * MOVE.decel * 1.5);
-        this.vz = it.mz * this.walkSpeed * 0.25;
         return;
       }
       if (dashCancel) return; // a dash only ends early into an action or guard
       if (st === 'block') this.setState('idle');
 
-      // ---- movement: accelerate towards the wanted velocity ----
+      // ---- crouch: duck high strikes, set up lows ----
+      if (crouchHeld && this.grounded && !it.jump) {
+        this.vx = approach(this.vx, 0, this.walkSpeed * MOVE.decel * 1.3);
+        if (st !== 'crouch') this.setState('crouch');
+        return;
+      }
+
+      // ---- movement: left / right only, accelerating towards the wanted speed ----
       if (it.dash && this.grounded && this.stamina >= 8) { this.startDash(it.dash); if (src.ack) src.ack('dash'); return; }
-      let mx = it.mx, mz = it.mz;
-      if (mx && mz) { mx *= 0.8; mz *= 0.8; }
+      const mx = it.mx;
       const speed = this.walkSpeed;
       // walking backwards is slower
       const back = mx && Math.sign(mx) !== this.facing ? 0.82 : 1;
-      const tx = mx * speed * back, tz = mz * speed * 0.7;
+      const tx = mx * speed * back;
       const rateX = !tx ? MOVE.decel : (this.vx && Math.sign(tx) !== Math.sign(this.vx) ? MOVE.turn : MOVE.accel);
-      const rateZ = !tz ? MOVE.decel : (this.vz && Math.sign(tz) !== Math.sign(this.vz) ? MOVE.turn : MOVE.accel);
       this.vx = approach(this.vx, tx, speed * rateX);
-      this.vz = approach(this.vz, tz, speed * rateZ);
       // keep stepping while still carrying speed, so feet never skate
-      const moving = mx || mz || Math.abs(this.vx) > 0.35 || Math.abs(this.vz) > 0.35;
+      const moving = mx || Math.abs(this.vx) > 0.35;
       this.setState(moving ? 'walk' : 'idle');
       if (it.jump && this.grounded) {
         if (src.ack) src.ack('jump');
         this.jumpSquat = MOVE.jumpSquat;
         this.jumpVx = it.mx * speed * 1.25;
-        this.jumpVz = it.mz * speed * 0.5;
         this.setState('jump');
       }
     }
 
     /* ------------------------------------------------------------ */
-    startAttack(move, comboIndex) {
+    startAttack(move, comboIndex, opt) {
       this.attackSerial = (this.attackSerial || 0) + 1;
       this.move = move;
       this.comboIndex = comboIndex;
       this.hitTargets.clear();
       this.moveHit = false;
       this.trail = [];
+      this.fromDodge = !!(opt && opt.fromDodge);
+      this.finisher = !!(opt && opt.finisher);
+      if (comboIndex === 0 && !this.finisher && !move.low) this.route = null; // a fresh string
       this.setState('attack');
       this.queued = null; this.queuedT = 0;
       // carry a little momentum into the swing (a step-in), it decays quickly
-      if (this.grounded) { this.vx *= 0.5; this.vz *= 0.3; }
+      if (this.grounded) this.vx *= 0.5;
       this.stamina = Math.max(0, this.stamina - (move.staminaCost || 0));
       this.staminaDelay = 24;
       if (move.kind === 'heavy') this.heavyCooldown = move.cooldown || 0;
@@ -331,7 +397,7 @@
 
     startGrab() {
       this.setState('grab');
-      this.vx *= 0.3; this.vz = 0;
+      this.vx *= 0.3;
       this.grabCooldown = 40;
       this.moveHit = false;
     }
@@ -346,27 +412,31 @@
       const long = this.dashStyle === 'backflip' || this.dashStyle === 'leap';
       this.dashFrames = long ? 22 : MOVE.dashFrames;
       this.dashV = this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16) * (long ? 0.85 : this.dashStyle === 'slide' ? 1.08 : 1);
-      this.dashVz = 0;
       this.vx = dir * this.dashV * 0.75;
-      this.vz = 0;
       this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8));
       this.staminaDelay = 30;
       this.sfx('dash');
     }
 
-    /** Sidestep in depth (used by the AI's dodge). */
-    startSidestep(dirZ) {
-      this.setState('dash');
-      this.dashDir = 0;
-      this.dashStyle = 'run'; this.dashFrames = MOVE.dashFrames;
-      this.dashV = 0;
-      this.dashVz = dirZ * 5.2;
-      this.vx *= 0.3;
-      this.vz = this.dashVz * 0.75;
-      this.stamina = Math.max(0, this.stamina - 8);
+    /**
+     * Front/back dodge: a short, committed step out of the combat lane,
+     * towards the camera (dir +1) or into the scene (dir -1), then back.
+     * Evades everything during its window; the return can be cancelled into
+     * a strike (a dodge follow-up).
+     */
+    startDodge(dir) {
+      this.setState('dodge');
+      this.dodgeDir = dir > 0 ? 1 : -1;
+      this.vx *= 0.25;
+      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost));
       this.staminaDelay = 30;
-      this.sfx('dash');
+      this.dodgeCool = DODGE.frames + DODGE.cooldown;
+      this.sfx('dodge');
+      if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 5, 0.7);
     }
+
+    /** Kept for older callers: a sidestep is now the front/back dodge. */
+    startSidestep(dirZ) { this.startDodge(dirZ); }
 
     /* ------------------------------------------------------------
      * Reactions (called by combat.js)
@@ -438,6 +508,8 @@
       if (this.queuedT > 0 && --this.queuedT === 0) this.queued = null;
       if (this.heavyCooldown > 0) this.heavyCooldown--;
       if (this.grabCooldown > 0) this.grabCooldown--;
+      if (this.dodgeCool > 0) this.dodgeCool--;
+      if (this.riposteT > 0) this.riposteT--;
       if (this.guardBroken > 0) this.guardBroken--;
       if (this.staminaDelay > 0) this.staminaDelay--;
       else if (this.state === 'block') this.stamina = Math.max(0, this.stamina - 0.04);
@@ -497,6 +569,7 @@
         const m = this.move, t = this.stateTime;
         fast = t >= m.swingStart && t <= m.startup + m.active;
       } else if (this.state === 'dash') fast = this.stateTime < this.dashFrames * 0.7;
+      else if (this.state === 'dodge') fast = this.stateTime < DODGE.out + 2 || this.stateTime > DODGE.back;
       if (fast && (this.stateTime & 1) === 0) {
         const g = gs[this.ghostHead]; this.ghostHead = (this.ghostHead + 1) % gs.length;
         g.x = this.x; g.y = this.y; g.z = this.z; g.age = 0;
@@ -520,7 +593,8 @@
             // landed out of an aerial: short landing recovery
             this.move = null;
             this.setState('idle');
-            this.landLag = 6; this.landT = MOVE.landDip;
+            // a connected aerial lands clean, so a ground string can follow
+            this.landLag = this.moveHit ? 0 : 6; this.landT = MOVE.landDip;
           } else if (t >= total) {
             this.move = null;
             const q = this.queued;
@@ -535,12 +609,12 @@
         }
         case 'jump':
           if (this.jumpSquat > 0) {
-            this.vx *= 0.7; this.vz *= 0.7;
+            this.vx *= 0.7;
             if (--this.jumpSquat === 0) {
               // leave the ground
               Pose.copy(this.pose, this._prevPose); this.blendIn = 1; this.blendDur = 4; this.stateTime = 0;
               this.vy = 7.4 + (this.def.stats.mobility || 3) * 0.3;
-              this.vx = this.jumpVx; this.vz = this.jumpVz;
+              this.vx = this.jumpVx;
               this.y = 0.01;
               this.sfx('jump');
               if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 4, 0.6);
@@ -552,10 +626,24 @@
           const k = Math.min(1, t / this.dashFrames);
           const prof = t < 2 ? 0.85 + 0.15 * t : Math.pow(1 - k, 1.6);
           if (this.dashDir) this.vx = this.dashDir * this.dashV * prof;
-          if (this.dashVz) this.vz = this.dashVz * prof;
           if (t >= this.dashFrames) { this.setState('idle'); this.landT = this.dashFrames > MOVE.dashFrames ? MOVE.landDip : 6; }
           break;
         }
+        case 'dodge': {
+          // out of the lane, a beat, and back (the lane pull in physics() is off)
+          const D = DODGE, dir = this.dodgeDir;
+          let k;
+          if (t <= D.out) k = easeOutCubic(t / D.out);
+          else if (t <= D.back) k = 1;
+          else k = 1 - easeInOutSine(Math.min(1, (t - D.back) / (D.frames - D.back)));
+          this.z = LANE_Z + dir * D.dz * k;
+          this.vx *= 0.8;
+          if (t >= D.frames) { this.z = LANE_Z; this.setState('idle'); this.landT = 6; }
+          break;
+        }
+        case 'crouch':
+          this.vx *= 0.8;
+          break;
         case 'hitstun':
         case 'blockstun':
           this.vx *= 0.86;
@@ -646,7 +734,12 @@
 
     physics() {
       this.x += this.vx;
-      this.z += this.vz;
+      // One combat lane: outside a dodge, fighters settle back onto it.
+      if (this.state !== 'dodge' && this.state !== 'thrown' && this.z !== LANE_Z) {
+        const d = LANE_Z - this.z;
+        this.z = Math.abs(d) < 0.5 ? LANE_Z : this.z + d * 0.2;
+      }
+      this.vz = 0;
       if (this.floating) {
         // levitating: the script drives vy; never sinks below the floor
         this.y = Math.max(0, this.y + this.vy);
@@ -663,7 +756,7 @@
           if (this.state === 'jump') {
             // land: keep some momentum (walking takes it from here), dip the knees
             this.setState(Math.abs(this.vx) > 0.6 ? 'walk' : 'idle');
-            this.vx *= 0.45; this.vz *= 0.45;
+            this.vx *= 0.45;
             this.landT = MOVE.landDip; this.landLag = 2;
             this.sfx('land');
             if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 4, 0.7);
@@ -677,7 +770,7 @@
           }
         }
       }
-      if (this.state === 'idle' && !this.landLag) { this.vx *= 0.85; this.vz *= 0.85; }
+      if (this.state === 'idle' && !this.landLag) this.vx *= 0.85;
       // walls
       if (this.x < ARENA.minX || this.x > ARENA.maxX) {
         this.x = clamp(this.x, ARENA.minX, ARENA.maxX);
@@ -731,7 +824,17 @@
         }
         case 'block': {
           Anim.block(g, out);
+          if (this.crouchBlock) Anim.crouchGuard(out);
           out.hy += Math.sin(t * 2.5) * 0.8;
+          break;
+        }
+        case 'crouch':
+          Anim.crouch(g, out);
+          out.hy += Math.sin(t * 2.2 + this.seed) * 0.7;
+          break;
+        case 'dodge': {
+          const u = clamp(st / DODGE.frames, 0, 1);
+          Anim.dodge(g, u, this.dodgeDir, out);
           break;
         }
         case 'blockstun': {
@@ -740,6 +843,7 @@
           const k = u < 0.2 ? easeOutCubic(u / 0.2) : 1 - easeInOutSine((u - 0.2) / 0.8);
           const p = this.blockHeavy ? 1.7 : 1;
           Anim.block(g, out);
+          if (this.crouchBlock) Anim.crouchGuard(out);
           out.hx -= 4 * k * p; out.lean -= 0.1 * k * p; out.head -= 0.08 * k * p;
           out.hFx -= 5 * k * p; out.hBx -= 4 * k * p; out.hFy += 2 * k * p;
           out.w += 0.18 * k * p; out.fBx -= 3 * k * p; out.hy += 2 * k * p;
@@ -807,4 +911,6 @@
   REP.ARENA = ARENA;
   REP.FIGURE_SCALE = FIGURE_SCALE;
   REP.GRAB = GRAB;
+  REP.LANE_Z = LANE_Z;
+  REP.DODGE = DODGE;
 })();

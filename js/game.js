@@ -6,7 +6,7 @@
 
   const STEP = 1000 / 60;
   const ROUND_TIME = 99;
-  const IDLE_INTENT = { mx: 0, mz: 0, jump: false, dash: 0, block: false };
+  const IDLE_INTENT = { mx: 0, mz: 0, crouch: false, jump: false, dash: 0, dodge: 0, block: false };
 
   /** Input source that never does anything (intro, round end, training dummy). */
   const NO_FIGHTERS = [];
@@ -289,7 +289,8 @@
       if (!on) { this.last = performance.now(); return; }
       REP.Input.releaseAll();
       const keys = REP.Input.usingTouch ? '' :
-        '<p class="pause-keys"><b>WASD</b> move · <b>Space</b> jump · double-tap <b>A</b>/<b>D</b> dash<br><b>J</b> light · <b>K</b> heavy · <b>L</b> block · <b>I</b> grab · <b>H</b> hitboxes</p>';
+        '<p class="pause-keys"><b>A</b>/<b>D</b> move · <b>W</b>/<b>Space</b> jump · <b>S</b> crouch · double-tap <b>A</b>/<b>D</b> dash<br><b>Q</b> dodge back · <b>E</b> dodge front · <b>J</b> light · <b>K</b> heavy · <b>L</b> block · <b>I</b> grab · <b>H</b> hitboxes</p>' +
+        '<p class="pause-keys pause-routes"><b>S+J</b> low strike · <b>S+K</b> low reap · <b>back+K</b> rising strike · string <b>J J J</b> then <b>K</b> on hit = finisher · strike out of a dodge = dodge strike · strike after a parry = riposte</p>';
       const modal = el('div', { class: 'game-modal' }, [
         el('div', { class: 'modal-card' }, [
           el('h3', { text: 'Paused' }),

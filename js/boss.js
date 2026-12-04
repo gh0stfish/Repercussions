@@ -185,6 +185,8 @@
     };
     // The True Monster can't be mashed out of a wind-up: every strike carries
     // startup armor (blows still deal 55% and are shown with an ARMOR spark).
+    // every form can crouch, reap low and rise into an anti-air like any fighter
+    COMPILED.forms.forEach((m, i) => REP.Arts.markHeights(Object.assign(m, REP.Arts.stanceMoves(FORMS[i].weapon, FORMS[i].dmg))));
     const mf = COMPILED.forms[2];
     [...mf.light, mf.heavy, COMPILED.rend].forEach((m) => { m.armor = Math.max(m.armor || 0, m.startup); });
     return COMPILED;
@@ -1054,8 +1056,8 @@
         this.frame++;
         this.observe();
         this.presses.length = 0;
-        out.mx = out.mz = 0; out.jump = false; out.dash = 0; out.block = false;
-        this.blockUntil = 0;
+        out.mx = out.mz = 0; out.jump = false; out.dash = 0; out.dodge = 0; out.crouch = false; out.block = false;
+        this.blockUntil = 0; this.crouchUntil = 0; this.antiAirUntil = 0;
         return;
       }
       super.think(game);

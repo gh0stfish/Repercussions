@@ -1,17 +1,20 @@
 /* REPERCUSSION — input: multi-touch on-screen controls (Pointer Events) and keyboard.
  *
- * Movement pad: UP / DOWN (depth), LEFT / RIGHT (horizontal). The pad tracks every
- * pointer independently, so sliding a thumb between directions works and
- * diagonals (e.g. UP + RIGHT) are pressed together.
- * Double-tap UP = jump, double-tap LEFT/RIGHT = dash.
- * Combat buttons: LIGHT, HEAVY, BLOCK, GRAB.
- * Desktop testing keys: WASD move, J light, K heavy, L block, I grab, Space jump.
+ * Movement pad: LEFT / RIGHT move, UP jumps, DOWN crouches (hold). The pad
+ * tracks every pointer independently, so sliding a thumb between directions
+ * works and diagonals (UP + RIGHT = a forward jump) are pressed together.
+ * Double-tap LEFT/RIGHT = dash.
+ * Combat buttons: LIGHT, HEAVY, BLOCK, GRAB, DODGE (into the scene; hold DOWN
+ * to dodge towards the camera instead).
+ * Keyboard: A/D move, W/Space jump, S crouch, J light, K heavy, L block,
+ * I grab, Q dodge back, E dodge front (U dodges back, or front with S held).
  */
 (function () {
   'use strict';
   const REP = window.REP = window.REP || {};
 
   const ACTIONS = ['light', 'heavy', 'block', 'grab'];
+  const BUTTONS = ['light', 'heavy', 'block', 'grab', 'dodge'];
   const DIRS = ['up', 'down', 'left', 'right'];
   const DOUBLE_TAP_MS = 260;
   const BUFFER_FRAMES = 8;
@@ -20,11 +23,11 @@
     KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
     ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
     KeyJ: 'light', KeyK: 'heavy', KeyL: 'block', KeyI: 'grab',
-    Space: 'jump'
+    Space: 'jump', KeyU: 'dodge', KeyQ: 'dodgeBack', KeyE: 'dodgeFront'
   };
 
   const Input = {
-    held: { up: false, down: false, left: false, right: false, light: false, heavy: false, block: false, grab: false, jump: false },
+    held: { up: false, down: false, left: false, right: false, light: false, heavy: false, block: false, grab: false, jump: false, dodge: false, dodgeBack: false, dodgeFront: false },
     // sources keep keyboard and touch from releasing each other's holds
     keyHeld: {},
     touchHeld: {},
@@ -33,9 +36,12 @@
     lastTap: {},           // dir → time of last press (double-tap detection)
     pendingJump: false,
     pendingDash: 0,
-    jumpFrame: -99,        // frame the jump / dash was requested (buffered like attacks)
+    jumpFrame: -99,        // frame the jump / dash / dodge was requested (buffered like attacks)
     dashFrame: -99,
-    _intent: { mx: 0, mz: 0, jump: false, dash: 0, block: false },
+    pendingDodge: 0,
+    dodgeFrame: -99,
+    dodgeDir: 0,
+    _intent: { mx: 0, mz: 0, crouch: false, jump: false, dash: 0, dodge: 0, block: false },
     padPointers: new Map(),  // pointerId → set of dirs
     btnPointers: new Map(),  // pointerId → action
     touchUI: null,
@@ -81,11 +87,15 @@
         this.buffer.push({ action, frame: this.frame });
         if (REP.Audio && REP.Audio.resume) REP.Audio.resume();
       }
-      if (action === 'jump') this.pendingJump = true;
+      if (action === 'jump' || action === 'up') this.pendingJump = true;
+      // DODGE goes into the scene, or towards the camera with DOWN held
+      if (action === 'dodge') this.pendingDodge = this.held.down ? 1 : -1;
+      if (action === 'dodgeBack') this.pendingDodge = -1;
+      if (action === 'dodgeFront') this.pendingDodge = 1;
+      if (action === 'dodge' || action === 'dodgeBack' || action === 'dodgeFront') { if (REP.Audio && REP.Audio.resume) REP.Audio.resume(); }
       if (DIRS.includes(action)) {
         const now = performance.now();
         if (now - (this.lastTap[action] || 0) < DOUBLE_TAP_MS) {
-          if (action === 'up') this.pendingJump = true;
           if (action === 'left') this.pendingDash = -1;
           if (action === 'right') this.pendingDash = 1;
           this.lastTap[action] = 0;
@@ -110,6 +120,7 @@
       buf.length = w;
       if (this.pendingJump) { this.jumpFrame = this.frame; this.pendingJump = false; }
       if (this.pendingDash) { this.dashFrame = this.frame; this.dashDir = this.pendingDash; this.pendingDash = 0; }
+      if (this.pendingDodge) { this.dodgeFrame = this.frame; this.dodgeDir = this.pendingDodge; this.pendingDodge = 0; }
     },
 
     /** Consume the oldest buffered press of an action (input buffering). */
@@ -127,9 +138,11 @@
     intent() {
       const h = this.held, it = this._intent;
       it.mx = (h.right ? 1 : 0) - (h.left ? 1 : 0);
-      it.mz = (h.down ? 1 : 0) - (h.up ? 1 : 0);
+      it.mz = 0; // one combat lane: depth is only the dodge
+      it.crouch = h.down;
       it.jump = this.pendingJump || this.frame - this.jumpFrame <= BUFFER_FRAMES;
       it.dash = this.pendingDash || (this.frame - this.dashFrame <= BUFFER_FRAMES ? this.dashDir : 0);
+      it.dodge = this.pendingDodge || (this.frame - this.dodgeFrame <= BUFFER_FRAMES ? this.dodgeDir : 0);
       it.block = h.block;
       return it;
     },
@@ -138,9 +151,10 @@
     ack(kind) {
       if (kind === 'jump') { this.jumpFrame = -99; this.pendingJump = false; }
       if (kind === 'dash') { this.dashFrame = -99; this.pendingDash = 0; }
+      if (kind === 'dodge') { this.dodgeFrame = -99; this.pendingDodge = 0; }
     },
 
-    clearBuffer() { this.buffer.length = 0; this.pendingJump = false; this.pendingDash = 0; this.jumpFrame = this.dashFrame = -99; },
+    clearBuffer() { this.buffer.length = 0; this.pendingJump = false; this.pendingDash = 0; this.pendingDodge = 0; this.jumpFrame = this.dashFrame = this.dodgeFrame = -99; },
 
     /* ---------------- touch controls ---------------- */
     mount() {
@@ -154,10 +168,11 @@
 
       const pad = document.createElement('div');
       pad.className = 'tc-pad';
-      pad.innerHTML = DIRS.map((d) => `<div class="tc-dir tc-${d}" data-dir="${d}"><span>${d.toUpperCase()}</span></div>`).join('') + '<div class="tc-pad-hub"></div>';
+      const DIR_LABEL = { up: 'JUMP', down: 'CROUCH', left: '◀', right: '▶' };
+      pad.innerHTML = DIRS.map((d) => `<div class="tc-dir tc-${d}" data-dir="${d}"><span>${DIR_LABEL[d]}</span></div>`).join('') + '<div class="tc-pad-hub"></div>';
       const acts = document.createElement('div');
       acts.className = 'tc-actions';
-      acts.innerHTML = ACTIONS.map((a) => `<button class="tc-btn tc-${a}" data-action="${a}" aria-label="${a}"><span>${a.toUpperCase()}</span></button>`).join('');
+      acts.innerHTML = BUTTONS.map((a) => `<button class="tc-btn tc-${a}" data-action="${a}" aria-label="${a}"><span>${a.toUpperCase()}</span></button>`).join('');
       root.append(pad, acts);
       this.touchUI = root;
       this.bindPad(pad);

@@ -324,9 +324,39 @@
       return out;
     },
 
+    /** A deep fighting crouch: hips low, feet wide, guard held in front. */
     crouch(guard, out) {
       out = Pose.copy(guard, out);
-      out.hy = -36; out.lean = guard.lean + 0.2; out.fFx += 4; out.fBx -= 4;
+      out.hy = -29; out.lean = guard.lean + 0.26; out.head = (guard.head || 0) + 0.06;
+      out.fFx = guard.fFx + 6; out.fBx = guard.fBx - 6;
+      out.hFy += 6; out.hBy += 6;
+      return out;
+    },
+
+    /** Turn a standing guard into a low guard (applied on top of block()). */
+    crouchGuard(out) {
+      out.hy = -30; out.lean += 0.2; out.fFx += 5; out.fBx -= 6;
+      out.hFy += 10; out.hBy += 10; out.w += 0.35;
+      return out;
+    },
+
+    /**
+     * Front/back dodge. u = 0..1 through the evasion, dir = +1 towards the
+     * camera, -1 into the scene. The body turns side-on and drops away from
+     * the line of attack, then gathers back into guard.
+     */
+    dodge(guard, u, dir, out) {
+      out = Pose.copy(guard, out);
+      const k = Math.sin(Math.PI * Math.min(1, u * 1.15));
+      out.hy = guard.hy + 13 * k;
+      out.lean = guard.lean + (dir > 0 ? 0.32 : -0.28) * k;
+      out.head = (guard.head || 0) - 0.12 * k;
+      // feet cross over as the step is taken
+      out.fFx = guard.fFx - 10 * k; out.fBx = guard.fBx + 6 * k; out.fBy = -5 * k;
+      // weapon pulled in close
+      out.hFx = guard.hFx - 8 * k; out.hFy = guard.hFy + 4 * k;
+      out.hBx = guard.hBx - 6 * k; out.hBy = guard.hBy + 4 * k;
+      out.w = guard.w + (dir > 0 ? 0.5 : -0.6) * k;
       return out;
     },
 

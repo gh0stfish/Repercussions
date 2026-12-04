@@ -221,6 +221,20 @@
     jump() {
       noise({ type: 'bandpass', f: 500, to: 1400, q: 1, v: 0.12, a: 0.02, dur: 0.1 });
     },
+    dodge() {
+      noise({ type: 'bandpass', f: 700, to: 2600, q: 1.2, v: 0.16, a: 0.01, dur: 0.14 });
+      noise({ type: 'lowpass', f: 380, v: 0.1, dur: 0.06, delay: 0.1 });
+    },
+    hitBody() {
+      noise({ type: 'lowpass', f: vary(900), to: 160, v: 0.6, dur: 0.08 });
+      tone({ f: vary(110), to: 50, type: 'sine', v: 0.6, dur: 0.1 });
+    },
+    finisher() {
+      SFX.hitHeavy();
+      tone({ f: 65, to: 28, type: 'sine', v: 0.9, dur: 0.6, delay: 0.02 });
+      noise({ type: 'bandpass', f: 2400, to: 500, q: 0.7, v: 0.35, dur: 0.5 });
+      tone({ f: 523, type: 'sawtooth', lp: 1800, lpTo: 300, v: 0.08, dur: 0.7, delay: 0.05 });
+    },
     dash() {
       noise({ type: 'bandpass', f: 1800, to: 500, q: 0.9, v: 0.18, a: 0.01, dur: 0.15 });
     },

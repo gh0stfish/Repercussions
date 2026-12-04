@@ -177,7 +177,8 @@
       this.ambient.length = 0;
     },
 
-    depthScale(z) { return 0.86 + 0.14 * (z / REP.ARENA.depth); },
+    /** Size at a depth: 1 on the combat lane, smaller into the scene, larger towards the camera. */
+    depthScale(z) { return 1 + 0.32 * ((z - (REP.LANE_Z || 65)) / REP.ARENA.depth); },
     groundY(z) { return FLOOR_BACK + (FLOOR_FRONT - FLOOR_BACK) * (z / REP.ARENA.depth); },
     sx(x) { return x - this.camX + this.viewW / 2; },
 
@@ -372,7 +373,10 @@
         const pivot = 55 * f.scale;
         ctx.translate(0, -pivot); ctx.rotate(f.bodyRot); ctx.translate(0, pivot);
       }
-      drawStickFigure(ctx, f, this);
+      // stepping into the scene: the fighter recedes into the haze
+      const deep = ((REP.LANE_Z || 65) - f.z) / ((REP.DODGE && REP.DODGE.dz) || 54);
+      if (deep > 0.05) ctx.globalAlpha *= 1 - 0.32 * Math.min(1, deep);
+      paintFighter(ctx, f, this);
       if (f.timeLock > 0) drawTimeLock(ctx, f);
       ctx.restore();
     },
@@ -755,7 +759,7 @@
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.beginPath(); ctx.ellipse(0, 2, 30 * f.scale, 6, 0, 0, Math.PI * 2); ctx.fill();
-      drawStickFigure(ctx, f, this);
+      paintFighter(ctx, f, this);
       return f;
     },
 
@@ -850,10 +854,10 @@
   };
 
   /* ---------------------------------------------------------------
-   * Stick figure painter. Local space: origin at the fighter's feet.
+   * Fighter painter. Local space: origin at the fighter's feet.
+   * Fighters are drawn as silhouettes by the character-art module (js/inkart.js).
    * --------------------------------------------------------------- */
-  /** Fighters are inked by the character-art module (js/inkart.js). */
-  function drawStickFigure(ctx, f, R) { REP.InkArt.draw(ctx, f, R); }
+  function paintFighter(ctx, f, R) { REP.InkArt.draw(ctx, f, R); }
 
   const ZF0 = { x: 0, y: 0 };
   /** Time Lock: a pale clock-shell around the fighter, its hand counting down. */
