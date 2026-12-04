@@ -29,6 +29,8 @@
       document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.dataset.screen === name));
       this.current = name;
       document.body.classList.toggle('in-game', name === 'game');
+      // The Floats ID button lives in the bottom corner of the menus, never over a fight.
+      if (window.Floats) window.Floats.showCorner(name !== 'game');
       if (name === 'menu') MenuFx.start(); else MenuFx.stop();
       if (name === 'game') REP.Game.start(opts);
       else if (REP.Screens && REP.Screens[name]) REP.Screens[name].enter(opts);
@@ -108,6 +110,7 @@
     REP.Game.init();
     MenuFx.init();
     MenuFx.start();
+    if (REP.FloatsBoot) REP.FloatsBoot();
   }
 
   REP.UI = UI;

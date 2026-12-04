@@ -283,6 +283,13 @@
       const ov = document.getElementById('game-overlay');
       if (REP.Audio && REP.Audio.setPaused) REP.Audio.setPaused(true);
       const res = { playerWon, opts: this.opts, roundWins: this.roundWins.slice() };
+      if (playerWon) {
+        // Feeds the Flawless and Brutal Honesty achievements.
+        const st = REP.Storage.getStats();
+        if (this.roundWins[1] === 0) st.perfectWins = (st.perfectWins || 0) + 1;
+        if (this.opts.difficulty === 'brutal') st.brutalWins = (st.brutalWins || 0) + 1;
+        REP.Storage.saveStats(st);
+      }
       const extra = (this.opts.onEnd && this.opts.onEnd(res)) || {};
       const actions = [];
       if (extra.next) actions.push(el('button', { class: 'btn primary', text: extra.nextLabel || 'Continue', onclick: extra.next }));
