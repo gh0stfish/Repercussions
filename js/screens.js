@@ -316,7 +316,11 @@
         // ---- arena ----
         body.append(el('div', { class: 'section-label', text: 'Arena' }));
         const arenas = el('div', { class: 'arena-row' });
-        Object.values(REP.Renderer.ARENAS).forEach((a) => {
+        // the classic arenas, then every Story arena the player has travelled to
+        const reached = REP.Story ? REP.Story.reachedArenas() : [];
+        const list = REP.Stages.CLASSIC.concat(reached.filter((id) => !REP.Stages.CLASSIC.includes(id)));
+        const hidden = (REP.Stages.WORLD || []).filter((id) => !list.includes(id)).length;
+        list.map((id) => REP.Renderer.ARENAS[id]).filter(Boolean).forEach((a) => {
           const c = el('canvas', { class: 'arena-thumb' });
           const btn = el('button', { class: 'arena-card' + (a.id === st.arena ? ' selected' : '') }, [c, el('span', { text: a.name })]);
           btn.addEventListener('click', () => { st.arena = a.id; this.render(); });
@@ -324,6 +328,7 @@
           requestAnimationFrame(() => drawArenaThumb(c, a));
         });
         body.append(arenas);
+        if (hidden) body.append(el('p', { class: 'arena-hint dim', text: `${hidden} more arenas are waiting to be found in Story mode.` }));
 
         // ---- difficulty & rounds ----
         const seg = (label, options, value, onPick) => el('div', { class: 'seg-group' }, [

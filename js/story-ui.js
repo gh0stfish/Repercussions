@@ -436,6 +436,7 @@
           el('div', { class: 'sc-info' }, [
             el('b', { text: opp.name }),
             el('span', { text: `${REP.Weapons[opp.weapon].name} · ${REP.Arts.of(opp).name}` }),
+            el('span', { class: 'sc-arena', text: '⛰ ' + ((REP.Stages.ARENAS[S.arenaFor(s.stage, s.fight)] || {}).name || '') }),
             S.CHAMPION_CHI[oppId] && champFight ? el('span', { class: 'chi-tag', text: 'Chi: ' + REP.Chi.POWERS[S.CHAMPION_CHI[oppId]].name }) : null
           ])
         ]),

@@ -23,46 +23,46 @@
       names: ['Bao', 'Jin', 'Haru', 'Ren', 'Kaito', 'Mei', 'Shen', 'Lian', 'Tao', 'Yuki', 'Kenji', 'Sora', 'Hana', 'Wei', 'Daichi', 'Ming', 'Ryo', 'Akira', 'Fei', 'Lin'],
       roles: ['Bandit', 'Ronin', 'Temple Guard', 'Monk', 'Wanderer', 'Mercenary', 'Disciple'],
       stages: [
-        { name: 'Western Regions', at: [0.13, 0.36], champion: 'wick' },
-        { name: 'Qin', at: [0.4, 0.52], champion: 'mara' },
-        { name: 'Shu', at: [0.3, 0.66], champion: 'brutus' },
-        { name: 'Zhou', at: [0.56, 0.5], champion: 'ember' },
-        { name: 'Islands of the East', at: [0.91, 0.52], champion: 'ox' }
+        { name: 'Western Regions', at: [0.13, 0.36], champion: 'wick', arenas: ['dunes', 'silkroad'] },
+        { name: 'Qin', at: [0.4, 0.52], champion: 'mara', arenas: ['greatwall', 'terracotta'] },
+        { name: 'Shu', at: [0.3, 0.66], champion: 'brutus', arenas: ['bamboo', 'terraces'] },
+        { name: 'Zhou', at: [0.56, 0.5], champion: 'ember', arenas: ['palace', 'rooftop'] },
+        { name: 'Islands of the East', at: [0.91, 0.52], champion: 'ox', arenas: ['harbour', 'shrine'] }
       ] },
     { id: 'europe', name: 'The Iron West', num: 'II', map: 'europe', arenas: ['hall', 'fortress', 'pass'],
       weapons: ['longsword', 'greatsword', 'rapier', 'cane_sword', 'halberd', 'axe', 'mace', 'flail', 'war_club', 'spear', 'cleaver', 'bare_hands'],
       names: ['Gunther', 'Brann', 'Elric', 'Mathilde', 'Rolf', 'Isolde', 'Pierre', 'Luca', 'Sven', 'Aldo', 'Greta', 'Conrad', 'Ilse', 'Marco', 'Bjorn', 'Agnes', 'Henrik', 'Dario', 'Ottilie', 'Ewan'],
       roles: ['Knight', 'Sellsword', 'Duellist', 'Huscarl', 'Landsknecht', 'Highwayman', 'Squire'],
       stages: [
-        { name: 'The Paris Ateliers', at: [0.3, 0.55], champion: 'silas' },
-        { name: 'Court of Blades', at: [0.44, 0.7], champion: 'corvin' },
-        { name: 'The Northern Fjords', at: [0.52, 0.2], champion: 'jack' },
-        { name: 'The Black Forest', at: [0.55, 0.47], champion: 'bertha' },
-        { name: 'The Ashen Citadel', at: [0.75, 0.42], champion: 'aldric' }
+        { name: 'The Paris Ateliers', at: [0.3, 0.55], champion: 'silas', arenas: ['ateliers', 'cathedral'] },
+        { name: 'Court of Blades', at: [0.44, 0.7], champion: 'corvin', arenas: ['colosseum', 'hall'] },
+        { name: 'The Northern Fjords', at: [0.52, 0.2], champion: 'jack', arenas: ['fjord', 'snowfield'] },
+        { name: 'The Black Forest', at: [0.55, 0.47], champion: 'bertha', arenas: ['blackforest', 'stones'] },
+        { name: 'The Ashen Citadel', at: [0.75, 0.42], champion: 'aldric', arenas: ['village', 'fortress'] }
       ] },
     { id: 'africa', name: 'The Sun Kingdoms', num: 'III', map: 'africa', mystical: true, arenas: ['pass', 'shrine', 'fortress'],
       weapons: ['spear', 'trident', 'bo_staff', 'axe', 'cleaver', 'war_club', 'twin_daggers', 'whip', 'bare_hands', 'glaive', 'sickles'],
       names: ['Kofi', 'Amara', 'Jabari', 'Zuri', 'Tunde', 'Nia', 'Bakari', 'Ayo', 'Kwame', 'Imani', 'Sekou', 'Femi', 'Zola', 'Chike', 'Asha', 'Kato', 'Adisa', 'Nkosi', 'Ife', 'Musa'],
       roles: ['Mystic', 'Warrior', 'Hunter', 'Guardian', 'Sun Priest', 'Shaman', 'Raider'],
       stages: [
-        { name: 'The Gold Coast', at: [0.22, 0.42], champion: 'rook' },
-        { name: 'The River of Kings', at: [0.58, 0.2], champion: 'vesper' },
-        { name: 'The Great Savanna', at: [0.6, 0.55], champion: 'magda' },
-        { name: 'The Sky Plateau', at: [0.78, 0.4], champion: 'tessaly' },
-        { name: 'The Temple of the Sun', at: [0.55, 0.8], champion: 'lotus' }
+        { name: 'The Gold Coast', at: [0.22, 0.42], champion: 'rook', arenas: ['goldcoast', 'kraal'] },
+        { name: 'The River of Kings', at: [0.58, 0.2], champion: 'vesper', arenas: ['nile', 'karnak'] },
+        { name: 'The Great Savanna', at: [0.6, 0.55], champion: 'magda', arenas: ['savanna', 'baobabs'] },
+        { name: 'The Sky Plateau', at: [0.78, 0.4], champion: 'tessaly', arenas: ['plateau', 'falls'] },
+        { name: 'The Temple of the Sun', at: [0.55, 0.8], champion: 'lotus', arenas: ['pass', 'suntemple'] }
       ] },
     { id: 'hell', name: 'The Collector\'s Hell', num: 'IV', map: 'hell', arenas: ['vault', 'hall', 'fortress'],
       weapons: ['scythe', 'flail', 'whip', 'sickles', 'cleaver', 'mace', 'greatsword', 'halberd', 'kusarigama', 'gauntlets', 'axe'],
       names: ['Husk', 'Cinder', 'Gallow', 'Wretch', 'Ghoul', 'Brimstone', 'Hollow', 'Revenant', 'Scorch', 'Grave', 'Sorrow', 'Shade', 'Mourn', 'Thorn', 'Blight', 'Vex', 'Rot', 'Pyre', 'Ash', 'Murk'],
       roles: ['Damned', 'Wraith', 'Fiend', 'Ghoul', 'Hellknight', 'Hound of the Vault', 'Lost Soul'],
       stages: [
-        { name: 'The Gate of Chains', at: [0.15, 0.7], champion: 'dregg' },
-        { name: 'The Choir of Ash', at: [0.32, 0.45], champion: 'seraph' },
-        { name: 'The Shadow Pits', at: [0.5, 0.7], champion: 'nyx' },
-        { name: 'The Pike Wall', at: [0.66, 0.42], champion: 'juno' },
-        { name: 'The Last Harvest', at: [0.8, 0.66], champion: 'grimm' }
+        { name: 'The Gate of Chains', at: [0.15, 0.7], champion: 'dregg', arenas: ['hellgate', 'chainbridge'] },
+        { name: 'The Choir of Ash', at: [0.32, 0.45], champion: 'seraph', arenas: ['ashchoir', 'bonefield'] },
+        { name: 'The Shadow Pits', at: [0.5, 0.7], champion: 'nyx', arenas: ['shadowpit', 'cages'] },
+        { name: 'The Pike Wall', at: [0.66, 0.42], champion: 'juno', arenas: ['pikewall', 'lavariver'] },
+        { name: 'The Last Harvest', at: [0.8, 0.66], champion: 'grimm', arenas: ['harvest', 'ossuary'] }
       ],
-      final: { name: 'The Throne of Vharzun', at: [0.84, 0.2] } }
+      final: { name: 'The Throne of Vharzun', at: [0.84, 0.2], arenas: ['vault', 'vault'] } }
   ];
   const STAGES = [];
   CHAPTERS.forEach((ch, ci) => ch.stages.forEach((st, si) => STAGES.push(Object.assign({ chapter: ci, index: STAGES.length, local: si }, st))));
@@ -263,6 +263,22 @@
       this.save(s);
     },
 
+    /** Each stage has two arenas: its fights alternate between them and the champion waits in the second. */
+    arenaFor(stage, fight) {
+      const st = this.stage(stage), list = st.arenas || CHAPTERS[st.chapter].arenas;
+      if (st.boss) return 'vault';
+      return fight >= FIGHTS_PER_STAGE - 1 ? list[1] : list[fight % 2];
+    },
+    /** Story arenas the player has reached (for Versus). */
+    reachedArenas() {
+      const s = this.get(), out = [];
+      if (!s) return out;
+      const top = Math.max(s.best || 0, s.stage || 0);
+      for (let i = 0; i <= Math.min(top, LAST); i++) (STAGES[i].arenas || []).forEach((a) => { if (!out.includes(a)) out.push(a); });
+      if (REP.Profile && REP.Profile.createdIds().length) out.push('dojo');
+      return out;
+    },
+
     /** Game options for the next story fight. */
     fightOptions(onEnd) {
       const s = this.get();
@@ -271,7 +287,7 @@
       const champ = this.isChampionFight(s);
       const g = s.stage;
       const spec = REP.Profile.spec(s.fighter);
-      const arena = st.boss ? 'vault' : ch.arenas[(s.stage * 3 + s.fight) % ch.arenas.length];
+      const arena = this.arenaFor(s.stage, s.fight);
       const npcDiff = ['easy', 'normal', 'hard', 'hard'][st.chapter];
       const champDiff = ['normal', 'hard', 'hard', 'brutal'][st.chapter];
       const o = {
@@ -297,7 +313,7 @@
     masterOptions(master, real, onEnd) {
       const s = this.get();
       return {
-        mode: 'story', quitTo: 'dojo', p1: s.fighter, p2: master, arena: master === 'duelist' ? 'shrine' : 'hall',
+        mode: 'story', quitTo: 'dojo', p1: s.fighter, p2: master, arena: 'dojo',
         difficulty: real ? 'brutal' : 'easy', personality: REP.Characters.get(master).personality,
         rounds: real ? 2 : 1, hpMul2: real ? 2.2 : 0.8, dmgMul2: real ? 1.6 : 0.5,
         chi1: s.chi ? (REP.Profile.spec(s.fighter).chi || 'blast') : null,

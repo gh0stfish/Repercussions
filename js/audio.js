@@ -348,6 +348,35 @@
       taiko: ['K', null, null, null, null, null, 'k', null, 'K', null, null, 'k', null, null, 'r', null],
       motif: [[4, 4], [5, 2], [4, 2], [1, 6], [0, 2]],
       bright: 0.8, boss: true
+    },
+    // Story mode lands
+    steppe: {
+      bpm: 86, root: 41, scale: 'dorian', chords: [0, 4, 6, 3],
+      ost: [0, 2, 1, 2, 0, 3, 2, 1], pluck: true,
+      taiko: ['K', null, null, 'k', null, 'k', null, null, 'K', null, null, 'k', 'r', null, 'k', null],
+      motif: [[0, 2], [2, 1], [4, 1], [5, 2], [4, 2], [2, 4], [1, 2], [0, 2]],
+      bright: 1
+    },
+    north: {
+      bpm: 84, root: 38, scale: 'minor', chords: [0, 5, 2, 6],
+      ost: [0, 2, 3, 2, 0, 2, 3, 2],
+      taiko: ['K', null, null, null, 'k', null, null, null, 'K', null, 'K', null, 'k', null, null, null],
+      motif: [[4, 2], [3, 2], [2, 2], [0, 2], [2, 4], [4, 4]],
+      bright: 0.9, wide: true, brassy: true
+    },
+    savanna: {
+      bpm: 100, root: 42, scale: 'dorian', chords: [0, 3, 0, 4],
+      ost: [0, null, 2, 0, 3, null, 2, 1], pluck: true,
+      taiko: ['K', null, 'k', 'k', null, 'k', 'K', null, 'k', null, 'K', 'k', null, 'k', 'r', 'k'],
+      motif: [[4, 1], [4, 1], [5, 2], [4, 2], [2, 2], [0, 4], [2, 4]],
+      bright: 1.15
+    },
+    inferno: {
+      bpm: 108, root: 35, scale: 'harm', chords: [0, 1, 5, 4],
+      ost: [0, 1, 2, 1, 3, 1, 2, 1], sixteenths: true,
+      taiko: ['K', null, 'k', null, 'K', 'k', null, 'k', 'K', null, 'k', 'k', 'K', null, 'r', 'r'],
+      motif: [[7, 2], [6, 2], [5, 1], [4, 1], [1, 4], [0, 6]],
+      bright: 0.95, brassy: true
     }
   };
 
@@ -562,7 +591,8 @@
     startMusic(id) {
       this.resume();
       if (!ctx) return;
-      const tr = TRACKS[id] || TRACKS.hall;
+      const ar = REP.Stages && REP.Stages.ARENAS[id];
+      const tr = TRACKS[id] || (ar && TRACKS[ar.music]) || TRACKS.hall;
       if (music.track === tr && music.timer) { this.setPaused(false); return; }
       this.stopMusic();
       music.track = tr; music.id = id; music.step = 0; music.bar = 0;

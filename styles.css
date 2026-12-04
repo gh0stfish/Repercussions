@@ -1234,3 +1234,6 @@ canvas.portrait.master-portrait { width: 110px; height: 110px; flex: 0 0 auto; b
   .forge-left { position: static; }
   .forge-preview { max-height: 40vh; }
 }
+
+.sc-info .sc-arena { color: var(--gold, #c9a45c); font-size: 0.78em; letter-spacing: 0.04em; opacity: 0.85; }
+.arena-hint { font-size: 0.85em; margin: 6px 0 0; font-style: italic; }
