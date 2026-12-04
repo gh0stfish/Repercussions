@@ -29,7 +29,8 @@
   const SUPABASE_URL = 'https://qcmevhlnsmjvtvnnzcxc.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_QCBr5IhW8bhaeIp4KG0Vkw_9VswUn7r';
   const SUPABASE_CDN = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-  const LAUNCHER_URL = 'https://gh0stfish.github.io/FLOATS-ID/';
+  // Same origin as the game (github.io or the custom domain), so the launcher shares the sign-in.
+  const LAUNCHER_URL = (/^https?:$/.test(location.protocol) ? location.origin : 'https://gh0stfish.github.io') + '/FLOATS-ID/';
 
   /* ------------------------------------------------------------------ */
   /* Storage helpers (never throw: private mode / file:// can block it)  */
