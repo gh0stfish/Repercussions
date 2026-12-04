@@ -97,6 +97,11 @@
       const fromFront = dirToAtt === def.facing;
       let blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
       // Vharzun's Absolute Guard: wards any blow from the front while he is in neutral
+      // a low attack slips under a standing guard: guard low (crouch + block) to stop it
+      if (blocking && move.low && !def.crouchBlock && def.grounded) {
+        blocking = false;
+        game.popText(def, 'LOW', '#c9a05e');
+      }
       if (!blocking && fromFront && def.bossCtl && def.bossCtl.absoluteGuard(att, move)) blocking = true;
       // contact point for effects
       const cx = clamp(def.x - dirToAtt * 8, Math.min(hb.x0, hb.x1), Math.max(hb.x0, hb.x1));
