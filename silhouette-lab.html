@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="robots" content="noindex, nofollow">
+  <title>REPERCUSSION — Silhouette Lab</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <style>
+    /* Self-contained: this page does not load the game's stylesheet. */
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: manipulation; }
+    body { font: 13px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif; color: #eee6da; }
+    #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+    #panel {
+      position: fixed; left: 10px; top: 10px; z-index: 2; width: 250px; max-height: calc(100% - 20px); overflow: auto;
+      background: rgba(12, 11, 14, 0.86); border: 1px solid rgba(190, 150, 90, 0.5); border-radius: 8px; padding: 10px;
+      display: flex; flex-direction: column; gap: 8px;
+    }
+    #panel.min > :not(header) { display: none; }
+    #panel header { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    #panel header b { font-size: 14px; letter-spacing: .04em; }
+    #panel h4 { margin: 4px 0 0; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; opacity: .65; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+    button, select {
+      font: inherit; color: #eee6da; background: #1d1a1f; border: 1px solid #4c3f2e; border-radius: 5px;
+      padding: 7px 8px; cursor: pointer; text-align: left;
+    }
+    button.on { background: #6e1b22; border-color: #c9a46a; color: #fff; }
+    button kbd { float: right; opacity: .55; font: 11px ui-monospace, monospace; }
+    select { width: 100%; }
+    input[type=range] { width: 100%; }
+    .row { display: flex; gap: 6px; align-items: center; }
+    .row > * { flex: 1; }
+    #readout { font: 11px ui-monospace, monospace; opacity: .75; white-space: pre-wrap; }
+    a { color: #c9a46a; }
+  </style>
+</head>
+<body>
+  <!-- Silhouette Lab: a hidden, standalone test page. It reuses the game's pose and
+       animation data for one fighter, but runs no game loop, saves nothing, and is
+       not linked from the game. Nothing here changes how the main game draws. -->
+  <canvas id="stage"></canvas>
+
+  <aside id="panel">
+    <header><b>SILHOUETTE LAB</b><button id="collapse" title="Hide panel (H)">–</button></header>
+
+    <h4>Fighter</h4>
+    <select id="fighter"></select>
+
+    <h4>Pose</h4>
+    <div class="grid" id="poses"></div>
+    <div class="row">
+      <button id="play" title="Play / pause (Space)">Pause <kbd>Space</kbd></button>
+      <button id="flip" title="Face the other way (F)">Flip <kbd>F</kbd></button>
+    </div>
+    <input id="scrub" type="range" min="0" max="1" step="0.001" value="0" title="Scrub through the move (, and . step one frame)">
+
+    <h4>Look</h4>
+    <div class="grid">
+      <button id="rim" title="Rim light direction (R)">Rim <kbd>R</kbd></button>
+      <button id="outline" title="Faint all-round outline (O)">Outline <kbd>O</kbd></button>
+      <button id="bg" title="Background (B)">Backdrop <kbd>B</kbd></button>
+      <button id="eyes" title="Glowing eyes (E)">Eyes <kbd>E</kbd></button>
+      <button id="source" title="Build silhouette from shapes or PNG parts (P)">Shapes <kbd>P</kbd></button>
+      <button id="joints" title="Show joints (J)">Joints <kbd>J</kbd></button>
+    </div>
+    <label>Zoom <input id="zoom" type="range" min="1" max="5" step="0.05" value="2.6"></label>
+
+    <div id="readout"></div>
+    <a href="index.html">← back to the game</a>
+  </aside>
+
+  <!-- Game data only: poses, moves, characters, weapons. No renderer, input or game loop. -->
+  <script src="js/utils.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/movesets.js"></script>
+  <script src="js/weapons.js"></script>
+  <script src="js/characters.js"></script>
+  <script src="js/arts.js"></script>
+  <script src="js/animations.js"></script>
+  <script src="js/fighter.js"></script>
+  <!-- optional PNG source: The Duelist's cut-out parts and their joint pivots -->
+  <script src="js/rig/duelist-rig.js"></script>
+  <script src="js/silhouette/silhouette-lab.js"></script>
+</body>
+</html>
