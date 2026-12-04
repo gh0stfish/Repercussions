@@ -131,6 +131,13 @@
       tone({ f: vary(2380, 0.04), type: 'triangle', v: 0.12, dur: 0.18 });
       noise({ type: 'highpass', f: 3500, v: 0.2, dur: 0.04 });
     },
+    blockHeavy() {
+      // a heavy blow on a raised guard: low steel clang with a body thump
+      tone({ f: vary(820, 0.04), type: 'square', bp: 1500, q: 7, v: 0.18, dur: 0.22 });
+      tone({ f: vary(1230, 0.04), type: 'triangle', v: 0.1, dur: 0.3 });
+      tone({ f: 110, to: 60, type: 'sine', v: 0.35, dur: 0.14 });
+      noise({ type: 'bandpass', f: 2400, q: 1.5, v: 0.22, dur: 0.06 });
+    },
     parry() {
       // bright ringing clash: two detuned bells and a sharp transient
       tone({ f: vary(1900, 0.02), type: 'triangle', v: 0.2, dur: 0.45 });
@@ -277,101 +284,241 @@
   };
 
   /* ------------------------------ MUSIC ------------------------------- */
-  // Each arena: tempo, root (MIDI), scale, 16-step patterns.
-  //   bass: scale degrees (null = rest), lead: degrees an octave up,
-  //   drums: k = kick, s = snare, h = hat, o = open hat.
+  /*
+   * A synthesised cinematic score. Each arena has a theme: a chord
+   * progression, a string ostinato, a taiko pattern and a horn motif. The
+   * layers enter with the fight's intensity (0 calm … 3 climax):
+   *   0  low drone and choir pad
+   *   1  + string ostinato, frame drum
+   *   2  + taiko, brass swells on the downbeat, the horn motif
+   *   3  + high choir, double-time taiko, cymbal swells into each phrase
+   * The boss arena escalates with Vharzun's forms (tempo, register, dread).
+   * Everything routes through the music bus (its own volume) and a
+   * generated hall reverb; nothing is sampled.
+   */
   const SCALES = {
     minor: [0, 2, 3, 5, 7, 8, 10],
+    dorian: [0, 2, 3, 5, 7, 9, 10],
     phrygian: [0, 1, 3, 5, 7, 8, 10],
-    penta: [0, 3, 5, 7, 10],
     harm: [0, 2, 3, 5, 7, 8, 11]
   };
+  // chords: scale-degree roots per bar (triads built in the scale)
+  // ost: 8th-note ostinato as chord-tone indices (0 root, 1 third, 2 fifth, 3 octave)
+  // taiko: 16 steps, 'K' big drum, 'k' small, 'r' rim
+  // motif: [degree, length in 8ths] over two bars, played an octave up
   const TRACKS = {
     hall: {
-      bpm: 134, root: 38, scale: 'harm', pad: [0, 2, 4],
-      bars: [0, 0, 5, 4],
-      bass: [0, null, 0, 0, null, 0, 7, null, 0, null, 0, 0, 6, null, 4, null],
-      lead: [7, null, null, 6, null, null, 4, null, 5, null, 4, null, 2, null, 4, null],
-      drums: ['k', 'h', 'h', 'h', 's', 'h', 'k', 'h', 'k', 'h', 'k', 'h', 's', 'h', 'h', 'o'],
-      wave: 'sawtooth', leadWave: 'square', cutoff: 1400
+      bpm: 92, root: 38, scale: 'harm', chords: [0, 5, 3, 4],
+      ost: [0, 2, 3, 2, 0, 2, 3, 1],
+      taiko: ['K', null, null, 'k', null, null, 'K', null, 'K', null, 'k', null, null, 'r', 'k', null],
+      motif: [[4, 3], [3, 1], [2, 2], [4, 2], [7, 4], [6, 2], [4, 2]],
+      bright: 1
     },
     rooftop: {
-      bpm: 146, root: 40, scale: 'minor', pad: [0, 2, 4],
-      bars: [0, 5, 3, 6],
-      bass: [0, 0, 7, 0, 0, 7, 0, 5, 0, 0, 7, 0, 3, null, 2, null],
-      lead: [null, null, 4, null, 7, null, 6, 4, null, null, 4, null, 2, 3, 4, null],
-      drums: ['k', 'h', 's', 'h', 'k', 'k', 's', 'h', 'k', 'h', 's', 'h', 'k', 'h', 's', 'o'],
-      wave: 'sawtooth', leadWave: 'sawtooth', cutoff: 1900
-    },
-    vault: {
-      bpm: 100, root: 36, scale: 'phrygian', pad: [0, 2, 4],
-      bars: [0, 1, 0, 6],
-      bass: [0, null, null, 0, null, null, 1, null, 0, null, null, 0, null, 6, null, 1],
-      lead: [7, null, null, null, 8, null, null, null, 7, null, 5, null, 4, null, null, null],
-      drums: ['k', null, 'h', null, 's', null, 'h', 'k', 'k', null, 'h', null, 's', null, 'h', 'h'],
-      wave: 'square', leadWave: 'sawtooth', cutoff: 900
+      bpm: 104, root: 40, scale: 'minor', chords: [0, 6, 5, 6],
+      ost: [0, 2, 3, 2, 1, 2, 3, 2], sixteenths: true,
+      taiko: ['K', null, 'k', null, null, 'k', 'K', null, 'K', null, 'k', 'r', null, 'k', 'r', 'k'],
+      motif: [[7, 2], [6, 1], [4, 1], [2, 4], [4, 2], [3, 2], [2, 2], [0, 2]],
+      bright: 1.2
     },
     shrine: {
-      bpm: 116, root: 45, scale: 'penta', pad: [0, 2, 3],
-      bars: [0, 3, 2, 0],
-      bass: [0, null, null, 0, null, 2, null, null, 0, null, null, 0, null, 3, 2, null],
-      lead: [5, 6, 7, null, 6, null, 5, 3, 4, null, 3, null, 2, null, 0, null],
-      drums: ['k', null, 'h', 'h', 's', null, 'h', null, 'k', 'k', 'h', null, 's', null, 'h', 'h'],
-      wave: 'triangle', leadWave: 'triangle', cutoff: 1600, pluck: true
+      bpm: 78, root: 45, scale: 'dorian', chords: [0, 3, 6, 0],
+      ost: [0, null, 2, 3, null, 2, 1, null], pluck: true,
+      taiko: ['K', null, null, null, null, null, 'r', null, 'k', null, null, null, 'K', null, null, null],
+      motif: [[4, 2], [5, 1], [7, 3], [5, 2], [4, 4], [2, 2], [3, 2]],
+      bright: 0.9
+    },
+    pass: {
+      bpm: 72, root: 43, scale: 'dorian', chords: [0, 6, 3, 4],
+      ost: [0, 2, 3, 2, 0, 2, 3, 2],
+      taiko: ['K', null, null, null, 'k', null, null, null, 'K', null, 'k', null, null, null, 'r', null],
+      motif: [[0, 2], [4, 2], [3, 1], [2, 1], [4, 4], [7, 4], [6, 2]],
+      bright: 0.85, wide: true
+    },
+    fortress: {
+      bpm: 112, root: 36, scale: 'minor', chords: [0, 5, 6, 4],
+      ost: [0, 0, 2, 0, 3, 0, 2, 1], sixteenths: true,
+      taiko: ['K', null, 'k', 'k', 'K', null, 'k', null, 'K', 'k', null, 'k', 'K', null, 'r', 'r'],
+      motif: [[0, 1], [0, 1], [2, 2], [4, 2], [3, 2], [2, 1], [1, 1], [0, 4], [4, 2]],
+      bright: 1.1, brassy: true
+    },
+    vault: {
+      bpm: 70, root: 37, scale: 'phrygian', chords: [0, 1, 0, 6],
+      ost: [0, 1, 2, 1, 0, 1, 3, 1],
+      taiko: ['K', null, null, null, null, null, 'k', null, 'K', null, null, 'k', null, null, 'r', null],
+      motif: [[4, 4], [5, 2], [4, 2], [1, 6], [0, 2]],
+      bright: 0.8, boss: true
     }
   };
 
-  const music = { track: null, step: 0, bar: 0, next: 0, timer: null, id: null, paused: false };
+  const music = { track: null, step: 0, bar: 0, next: 0, timer: null, id: null, paused: false, level: 0, target: 0, form: 0, tempo: 1 };
 
   const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
   function degree(tr, d, octave) {
     const sc = SCALES[tr.scale];
     const o = Math.floor(d / sc.length);
-    return tr.root + sc[((d % sc.length) + sc.length) % sc.length] + 12 * (o + (octave || 0));
+    return tr.root + sc[((d % sc.length) + sc.length) % sc.length] + 12 * (o + (octave || 0)) + (music.form >= 2 && tr.boss ? 1 : 0);
+  }
+  /** Chord tone i (0 root, 1 third, 2 fifth, 3 octave) of the bar's chord. */
+  function chordTone(tr, chord, i, octave) {
+    return degree(tr, chord + [0, 2, 4, 7][i], octave);
+  }
+
+  let reverb = null, revSend = null;
+  function musicOut() {
+    if (reverb) return revSend;
+    // a generated 2.6 s hall: decaying stereo noise
+    reverb = ctx.createConvolver();
+    const len = Math.floor(ctx.sampleRate * 2.6), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = ir.getChannelData(c);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6);
+    }
+    reverb.buffer = ir;
+    const wet = ctx.createGain(); wet.gain.value = 0.42;
+    reverb.connect(wet); wet.connect(musicBus);
+    revSend = ctx.createGain(); revSend.gain.value = 1;
+    revSend.connect(musicBus); revSend.connect(reverb);
+    return revSend;
+  }
+
+  /** Sustained voice with attack / hold / release (pads, choir, brass). */
+  function pad(o) {
+    const t = o.at, osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = o.type || 'sawtooth';
+    osc.frequency.setValueAtTime(o.f, t);
+    if (o.detune) osc.detune.value = o.detune;
+    let node = osc;
+    if (o.vib) {
+      const lfo = ctx.createOscillator(), lg = ctx.createGain();
+      lfo.frequency.value = o.vib; lg.gain.value = o.vibDepth || 9;
+      lfo.connect(lg); lg.connect(osc.detune);
+      lfo.start(t); lfo.stop(t + o.dur + o.rel + 0.1);
+    }
+    if (o.formants) {
+      const sum = ctx.createGain();
+      for (const [fq, q, gain] of o.formants) {
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = fq; bp.Q.value = q;
+        const fg = ctx.createGain(); fg.gain.value = gain;
+        osc.connect(bp); bp.connect(fg); fg.connect(sum);
+      }
+      node = sum;
+    } else if (o.lp) {
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = o.q || 0.7;
+      f.frequency.setValueAtTime(o.lp, t);
+      if (o.lpTo) f.frequency.linearRampToValueAtTime(o.lpTo, t + (o.lpAt || o.atk));
+      if (o.lpEnd) f.frequency.linearRampToValueAtTime(o.lpEnd, t + o.dur);
+      osc.connect(f); node = f;
+    }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(o.v, t + o.atk);
+    g.gain.setValueAtTime(o.v, t + Math.max(o.atk, o.dur));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(o.atk, o.dur) + o.rel);
+    node.connect(g); g.connect(o.bus);
+    osc.start(t); osc.stop(t + Math.max(o.atk, o.dur) + o.rel + 0.05);
   }
 
   function scheduleStep(tr, t) {
-    const sixteenth = 60 / tr.bpm / 4;
-    const step = music.step, barShift = tr.bars[music.bar % tr.bars.length];
-    const bus = musicBus;
-    // drums
-    const dr = tr.drums[step];
-    if (dr === 'k') {
-      tone({ at: t, f: 150, to: 42, slide: 0.12, type: 'sine', v: 0.75, a: 0.002, dur: 0.22, bus });
-    } else if (dr === 's') {
-      noise({ at: t, type: 'bandpass', f: 1800, q: 0.6, v: 0.34, dur: 0.14, bus });
-      tone({ at: t, f: 220, to: 140, type: 'triangle', v: 0.2, dur: 0.08, bus });
-    }
-    if (dr === 'h' || dr === 'k' && step % 2) noise({ at: t, type: 'highpass', f: 8000, v: 0.08, dur: 0.03, bus });
-    if (dr === 'o') noise({ at: t, type: 'highpass', f: 7000, v: 0.09, dur: 0.16, bus });
-    // bass
-    const b = tr.bass[step];
-    if (b !== null && b !== undefined) {
-      const f = midi(degree(tr, b + barShift, 0));
-      tone({ at: t, f, type: tr.wave, lp: tr.cutoff, lpTo: tr.cutoff * 0.3, q: 3, v: 0.24, a: 0.004, dur: sixteenth * 1.6, bus });
-      tone({ at: t, f: f / 2, type: 'sine', v: 0.22, dur: sixteenth * 1.8, bus });
-    }
-    // lead (2nd half of the loop only, so the track breathes)
-    const l = tr.lead[step];
-    if (l !== null && l !== undefined && music.bar % 4 >= 2) {
-      const f = midi(degree(tr, l + barShift, 1));
-      tone({ at: t, f, type: tr.leadWave, lp: tr.pluck ? 3200 : 2200, lpTo: tr.pluck ? 500 : 1400, v: tr.pluck ? 0.12 : 0.07, a: 0.005, dur: tr.pluck ? sixteenth * 3 : sixteenth * 1.8, bus });
-    }
-    // pad on bar start
+    const beat = 60 / (tr.bpm * music.tempo), six = beat / 4;
+    const step = music.step, bar = music.bar;
+    const chord = tr.chords[bar % tr.chords.length];
+    const out = musicOut(), L = music.level, br = tr.bright * (tr.boss ? 0.8 + music.form * 0.2 : 1);
+    const barLen = six * 16;
+
     if (step === 0) {
-      tr.pad.forEach((pd, i) => {
-        const f = midi(degree(tr, pd + barShift, 0));
-        tone({ at: t, f, type: 'sawtooth', lp: 700, v: 0.035, a: 0.3, dur: sixteenth * 15, detune: (i - 1) * 7, bus });
-      });
+      // ---- drone + choir (always) ----
+      const r = chordTone(tr, chord, 0, -1);
+      pad({ at: t, f: midi(r), type: 'sawtooth', lp: 220 * br, v: 0.09, atk: 0.4, dur: barLen, rel: 0.9, bus: out });
+      pad({ at: t, f: midi(r) * 0.5, type: 'sine', v: 0.13, atk: 0.3, dur: barLen, rel: 0.6, bus: out });
+      const ah = [[700, 6, 1], [1150, 7, 0.6], [2600, 9, 0.25]];
+      for (let i = 0; i < 3; i++) {
+        pad({ at: t, f: midi(chordTone(tr, chord, i, 0)), type: 'sawtooth', formants: ah, v: 0.05, atk: barLen * 0.4, dur: barLen * 0.9, rel: 0.8, detune: (i - 1) * 6, vib: 4.6 + i * 0.3, vibDepth: 10, bus: out });
+      }
+      if (L >= 3) {
+        // high choir an octave up
+        for (let i = 0; i < 2; i++) pad({ at: t, f: midi(chordTone(tr, chord, i * 2, 1)), type: 'sawtooth', formants: [[1000, 8, 1], [2800, 9, 0.4]], v: 0.03, atk: barLen * 0.3, dur: barLen * 0.9, rel: 0.7, vib: 5.2, vibDepth: 14, bus: out });
+      }
+      // ---- brass swell on the downbeat ----
+      if (L >= 2 && (bar % 2 === 0 || tr.brassy)) {
+        for (const [i, o] of [[0, 0], [2, 0], [0, 1]]) {
+          pad({ at: t, f: midi(chordTone(tr, chord, i, o - (i === 0 && o === 0 ? 1 : 0))), type: 'sawtooth', lp: 300, lpTo: 1500 * br, lpAt: 0.12, lpEnd: 500, q: 1.2, v: 0.06, atk: 0.07, dur: beat * (tr.brassy ? 1.4 : 2.2), rel: 0.35, detune: o * 5, bus: out });
+        }
+      }
+      // ---- cymbal swell into each 4-bar phrase ----
+      if (L >= 3 && bar % 4 === 3) {
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 5000;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + barLen * 0.95); g.gain.exponentialRampToValueAtTime(0.0001, t + barLen + 0.05);
+        src.connect(hp); hp.connect(g); g.connect(out);
+        src.start(t); src.stop(t + barLen + 0.1);
+      }
     }
+
+    // ---- string ostinato ----
+    if (L >= 1) {
+      const sub = tr.sixteenths && L >= 2 ? 1 : 2;
+      if (step % sub === 0) {
+        const idx = tr.ost[(step / 2 | 0) % tr.ost.length];
+        if (idx !== null && idx !== undefined) {
+          const f = midi(chordTone(tr, chord, idx, 0));
+          const len = tr.pluck ? six * 3 : six * 1.3;
+          tone({ at: t, f, type: tr.pluck ? 'triangle' : 'sawtooth', lp: (tr.pluck ? 2600 : 1700) * br, lpTo: tr.pluck ? 420 : 700, q: 1.4, v: tr.pluck ? 0.11 : 0.06, a: 0.008, dur: len, bus: out });
+          if (!tr.pluck) tone({ at: t, f: f * 1.003, type: 'sawtooth', lp: 1400 * br, lpTo: 600, v: 0.04, a: 0.01, dur: len, bus: out });
+        }
+      }
+      // frame drum on the beat
+      if (L < 2 && step % 8 === 0) noise({ at: t, type: 'bandpass', f: 220, q: 1.2, v: 0.22, dur: 0.18, bus: out });
+    }
+
+    // ---- taiko ----
+    if (L >= 2) {
+      const hitAt = (kind, at) => {
+        if (kind === 'K') {
+          tone({ at, f: 82, to: 46, slide: 0.25, type: 'sine', v: 0.85, a: 0.003, dur: 0.55, bus: out });
+          noise({ at, type: 'lowpass', f: 600, to: 120, v: 0.45, dur: 0.12, bus: out });
+        } else if (kind === 'k') {
+          tone({ at, f: 140, to: 80, slide: 0.12, type: 'sine', v: 0.45, a: 0.003, dur: 0.25, bus: out });
+          noise({ at, type: 'bandpass', f: 500, q: 1, v: 0.2, dur: 0.06, bus: out });
+        } else if (kind === 'r') {
+          noise({ at, type: 'bandpass', f: 2600, q: 3, v: 0.18, dur: 0.04, bus: out });
+        }
+      };
+      const k = tr.taiko[step];
+      if (k) hitAt(k, t);
+      // double-time flams at the climax
+      if (L >= 3 && !k && step % 2 === 1) hitAt('k', t);
+    }
+
+    // ---- horn motif: the second half of each 4-bar phrase ----
+    if (L >= 2 && step % 2 === 0 && bar % 4 >= 2) {
+      const pos = ((bar % 4) - 2) * 8 + step / 2; // 8th index within the two-bar motif
+      let acc = 0;
+      for (const [d, n] of tr.motif) {
+        if (acc === pos) {
+          const f = midi(degree(tr, d, 1));
+          const dur = n * six * 2;
+          pad({ at: t, f, type: 'sawtooth', lp: 500, lpTo: 1300 * br, lpAt: 0.08, lpEnd: 700, q: 1.1, v: 0.055, atk: 0.06, dur: dur * 0.85, rel: 0.3, vib: 5, vibDepth: 6, bus: out });
+          pad({ at: t, f: f * 0.5, type: 'triangle', v: 0.05, atk: 0.06, dur: dur * 0.85, rel: 0.3, bus: out });
+          break;
+        }
+        acc += n;
+        if (acc > pos) break;
+      }
+    }
+
     music.step = (step + 1) % 16;
-    if (music.step === 0) music.bar++;
+    if (music.step === 0) {
+      music.bar++;
+      // intensity only changes on bar lines so layers enter musically
+      music.level = music.target;
+    }
   }
 
   function pump() {
     if (!ctx || !music.track) return;
     const tr = music.track;
-    const sixteenth = 60 / tr.bpm / 4;
+    const sixteenth = 60 / (tr.bpm * music.tempo) / 4;
     // if we fell behind (tab hidden), skip ahead rather than burst
     if (music.next < ctx.currentTime - 0.2) music.next = ctx.currentTime + 0.05;
     while (music.next < ctx.currentTime + 0.14) {
@@ -419,10 +566,20 @@
       if (music.track === tr && music.timer) { this.setPaused(false); return; }
       this.stopMusic();
       music.track = tr; music.id = id; music.step = 0; music.bar = 0;
+      music.form = 0; music.tempo = 1; music.level = music.target = 0;
       music.next = ctx.currentTime + 0.1;
       music.timer = setInterval(pump, 30);
       musicFilter.frequency.setTargetAtTime(18000, ctx.currentTime, 0.05);
       pump();
+    },
+
+    /** 0 calm … 3 climax; takes effect at the next bar line. */
+    setIntensity(level) { music.target = Math.max(0, Math.min(3, level | 0)); },
+
+    /** Boss form 0..2: the vault theme quickens and climbs a semitone in the last form. */
+    setBossForm(form) {
+      music.form = form;
+      music.tempo = 1 + form * 0.12;
     },
 
     stopMusic() {

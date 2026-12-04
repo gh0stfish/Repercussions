@@ -65,6 +65,7 @@
       this.paused = false;
       this.last = performance.now();
       this.acc = 0;
+      this._musicForm = -1;
       if (REP.Audio && REP.Audio.startMusic) REP.Audio.startMusic(this.opts.arena);
       const loop = (now) => {
         if (!this.running) return;
@@ -224,6 +225,26 @@
       this.effects.update(this.fighters);
       REP.Renderer.updateCamera(this.fighters);
       REP.Renderer.updateAmbient();
+      if (this.frame % 30 === 0) this.updateMusic();
+    },
+
+    /** Drive the score's intensity from the state of the fight. */
+    updateMusic() {
+      const A = REP.Audio;
+      if (!A || !A.setIntensity) return;
+      if (this.phase !== 'fight') { A.setIntensity(this.phase === 'intro' ? 1 : 0); return; }
+      const [a, b] = this.fighters;
+      const low = Math.min(a.hp / a.maxHp, b.hp / b.maxHp);
+      let lv = 1;
+      if (low < 0.65 || this.round > 1) lv = 2;
+      const decider = this.roundWins[0] === this.roundsToWin - 1 && this.roundWins[1] === this.roundsToWin - 1;
+      if (low < 0.3 || decider) lv = 3;
+      if (this.boss) {
+        const form = this.boss.form || 0;
+        if (A.setBossForm && this._musicForm !== form) { this._musicForm = form; A.setBossForm(form); }
+        lv = Math.max(lv, Math.min(3, 2 + form));
+      }
+      A.setIntensity(lv);
     },
 
     endRound(reason) {
