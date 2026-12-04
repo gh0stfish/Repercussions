@@ -79,6 +79,8 @@
   const SpriteRig = {
     RIGS,
     enabled: true,
+    /** 'mesh': bending silhouette (js/rig/mesh-rig.js) · 'sprite': painted parts */
+    mode: 'mesh',
     showBones: false,
     showSprites: true,
     rim: true,
@@ -106,6 +108,18 @@
       return Promise.all(loads).then(() => { def.ready = true; return def; });
     },
 
+    /** Copy the fighter's joints into frame space (un-mirrored), shared with the mesh renderer. */
+    loadJoints(f) {
+      const j = f.joints, fc = f.facing;
+      for (const k in j) {
+        if (k === '_tmp') continue;
+        const c = k.charCodeAt(k.length - 1);
+        J[k] = (c === 88 || c === 120) ? j[k] * fc : j[k];
+      }
+      return J;
+    },
+    J,
+
     rigFor(f) {
       if (!this.enabled || !f || f.silhouette) return null;
       const r = RIGS[f.charId];
@@ -119,7 +133,8 @@
       REP.InkArt.draw = (ctx, f, R) => {
         const rig = this.rigFor(f);
         if (!rig) { ink(ctx, f, R); if (this.showBones) this.drawBones(ctx, f, null); return; }
-        this.draw(ctx, f, R, rig);
+        if (this.mode === 'mesh' && rig.shapes && this.drawMesh) this.drawMesh(ctx, f, R, rig);
+        else this.draw(ctx, f, R, rig);
       };
       REP.InkArt._rigged = true;
     },
