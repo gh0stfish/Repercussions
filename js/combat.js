@@ -178,7 +178,7 @@
       let route = null;
       const chained = game.combo && game.combo.by === att.side && game.combo.timer > 0 ? game.combo.hits : 0;
       if (att.riposteT > 0) { route = 'RIPOSTE'; mul *= 1.3; att.riposteT = 0; }
-      else if (att.fromDodge) { const whiff = def.state === 'attack' && def.phase === 'recovery'; route = whiff ? 'DODGE PUNISH' : 'DODGE STRIKE'; mul *= whiff ? 1.35 : 1.1; }
+      else if (att.fromDodge) { const whiff = def.state === 'attack' && def.phase === 'recovery'; route = whiff ? 'DASH PUNISH' : 'DASH STRIKE'; mul *= whiff ? 1.35 : 1.1; }
       else if (att.finisher && move.kind === 'heavy' && chained >= 2) { route = 'FINISHER'; mul *= 1.25; }
       else if (move.antiAir && !def.grounded) { route = 'ANTI-AIR'; mul *= 1.2; }
       else if (move.low && att.route === 'low' && move.kind === 'heavy') route = 'LOW CHAIN';
