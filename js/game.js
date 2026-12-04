@@ -37,7 +37,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && this.running && this.phase === 'fight') this.pause(true);
       });
-      if (document.fonts && document.fonts.load) document.fonts.load('40px "Anton"').catch(() => {});
+      if (document.fonts && document.fonts.load) { document.fonts.load('40px "Anton"').catch(() => {}); document.fonts.load('700 40px "Cinzel"').catch(() => {}); }
     },
 
     /**

@@ -5,7 +5,8 @@
   const REP = window.REP = window.REP || {};
   const { clamp, lerp } = REP.U;
 
-  const FONT = '"Anton", Impact, "Arial Narrow Bold", sans-serif';
+  const FONT = '"Cinzel", "Palatino Linotype", Georgia, serif'; // medieval display face (bold)
+  const IRON = '#18171a', BRONZE = '#c9a05e', BRONZE_HI = '#e2c38a', PARCH = '#e8dfc9', BLOOD = '#a3262e';
   const LOGICAL_H = 540, MIN_W = 960;
   const FLOOR_BACK = 372, FLOOR_FRONT = 478;
 
@@ -474,14 +475,18 @@
       const cx = W / 2;
       ctx.save();
       ctx.translate(cx, top + 18);
-      ctx.fillStyle = '#0a0a0b';
-      ctx.strokeStyle = '#d0142c'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.moveTo(-34, -20); ctx.lineTo(38, -20); ctx.lineTo(34, 24); ctx.lineTo(-38, 24); ctx.closePath();
-      ctx.fill(); ctx.stroke();
+      // an iron medallion with a bronze rim
+      const oct = (r) => { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * Math.PI / 4; ctx.lineTo(Math.cos(a) * r * 1.12, Math.sin(a) * r); } ctx.closePath(); };
+      const mg = ctx.createLinearGradient(0, -24, 0, 24);
+      mg.addColorStop(0, '#34322f'); mg.addColorStop(0.5, IRON); mg.addColorStop(1, '#0c0b0d');
+      oct(26); ctx.fillStyle = mg; ctx.fill();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 4; ctx.stroke();
+      ctx.strokeStyle = BRONZE; ctx.lineWidth = 2; ctx.stroke();
+      oct(21); ctx.strokeStyle = 'rgba(201,160,94,0.35)'; ctx.lineWidth = 1; ctx.stroke();
       const tleft = Math.max(0, Math.ceil(game.timer));
-      ctx.fillStyle = tleft <= 10 && game.phase === 'fight' && (game.frame % 30 < 15) ? '#ff2a44' : '#f2efe9';
-      ctx.font = `34px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(game.timerInfinite ? '∞' : String(tleft), 0, 3);
+      ctx.fillStyle = tleft <= 10 && game.phase === 'fight' && (game.frame % 30 < 15) ? '#d0453f' : PARCH;
+      ctx.font = `${game.timerInfinite ? 30 : 26}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(game.timerInfinite ? '∞' : String(tleft), 0, 2);
       ctx.restore();
 
       // round pips
@@ -490,8 +495,8 @@
         for (let i = 0; i < need; i++) {
           const px = s === 0 ? cx - 52 - i * 16 : cx + 52 + i * 16;
           ctx.save(); ctx.translate(px, top + 46); ctx.rotate(Math.PI / 4);
-          ctx.fillStyle = game.roundWins[s] > i ? '#ff2a44' : '#0a0a0b';
-          ctx.strokeStyle = '#f2efe9'; ctx.lineWidth = 1.5;
+          ctx.fillStyle = game.roundWins[s] > i ? BRONZE_HI : IRON;
+          ctx.strokeStyle = BRONZE; ctx.lineWidth = 1.5;
           ctx.fillRect(-5, -5, 10, 10); ctx.strokeRect(-5, -5, 10, 10);
           ctx.restore();
         }
@@ -509,15 +514,15 @@
         const x1 = x + w * (1 - frac);
         ctx.beginPath(); ctx.moveTo(x1, yy); ctx.lineTo(x + w, yy); ctx.lineTo(x + w - sk, yy + hh); ctx.lineTo(x1 - sk, yy + hh); ctx.closePath();
       };
-      ctx.fillStyle = 'rgba(10,10,11,0.9)'; shape(1, y - 3, h + 6); ctx.fill();
-      ctx.fillStyle = '#f2efe9'; shape(ghost, y, h); ctx.fill();
+      ctx.fillStyle = 'rgba(13,12,14,0.92)'; shape(1, y - 3, h + 6); ctx.fill();
+      ctx.fillStyle = 'rgba(232,223,201,0.85)'; shape(ghost, y, h); ctx.fill();
       const g = ctx.createLinearGradient(0, y, 0, y + h);
       g.addColorStop(0, i === 0 ? '#d9ccff' : i === 1 ? '#ff2a44' : '#ff3b55'); g.addColorStop(1, i === 0 ? '#5b3fa8' : i === 1 ? '#6a0614' : '#2a0007');
       ctx.fillStyle = g; shape(hp, y, h); ctx.fill();
       // segment ticks so progress reads at a glance
       ctx.strokeStyle = 'rgba(10,10,11,0.6)'; ctx.lineWidth = 1;
       for (let q = 1; q < 4; q++) { const xx = x + w * q / 4; ctx.beginPath(); ctx.moveTo(xx, y); ctx.lineTo(xx - sk, y + h); ctx.stroke(); }
-      ctx.strokeStyle = boss.transforming ? '#ffd27a' : '#f2efe9'; ctx.lineWidth = 1.5; shape(1, y, h); ctx.stroke();
+      ctx.strokeStyle = boss.transforming ? BRONZE_HI : BRONZE; ctx.lineWidth = 1.5; shape(1, y, h); ctx.stroke();
       // name + form
       ctx.textBaseline = 'top'; ctx.textAlign = 'right';
       ctx.font = `20px ${FONT}`; ctx.fillStyle = '#f2efe9';
@@ -561,15 +566,15 @@
         ctx.translate(x, y); ctx.rotate(-0.08); ctx.scale(pop, pop);
         ctx.textAlign = s === 0 ? 'left' : 'right'; ctx.textBaseline = 'alphabetic';
         ctx.lineJoin = 'round';
-        ctx.font = `46px ${FONT}`;
+        ctx.font = `40px ${FONT}`;
         const num = String(k.n);
         ctx.lineWidth = 7; ctx.strokeStyle = '#0a0a0b'; ctx.strokeText(num, 0, 0);
-        ctx.fillStyle = k.n >= 5 ? '#ffd166' : '#ff2a44'; ctx.fillText(num, 0, 0);
+        ctx.fillStyle = k.n >= 5 ? BRONZE_HI : '#c9393f'; ctx.fillText(num, 0, 0);
         const nw = ctx.measureText(num).width;
-        ctx.font = `20px ${FONT}`;
+        ctx.font = `16px ${FONT}`;
         const hx = s === 0 ? nw + 6 : -nw - 6;
         ctx.lineWidth = 5; ctx.strokeText('HITS', hx, -4);
-        ctx.fillStyle = '#f2efe9'; ctx.fillText('HITS', hx, -4);
+        ctx.fillStyle = PARCH; ctx.fillText('HITS', hx, -4);
         ctx.restore();
       }
     },
@@ -590,32 +595,39 @@
         ctx.closePath();
       };
       // frame
-      ctx.fillStyle = 'rgba(10,10,11,0.85)'; shape(1, y - 3, h + 6); ctx.fill();
-      ctx.fillStyle = '#f2efe9'; shape(ghost, y, h); ctx.fill();
+      // iron frame, parchment "damage taken" ghost, blood-red health, bronze trim
+      const fg = ctx.createLinearGradient(0, y - 3, 0, y + h + 3);
+      fg.addColorStop(0, '#2c2a2d'); fg.addColorStop(1, '#0d0c0e');
+      ctx.fillStyle = fg; shape(1, y - 3, h + 6); ctx.fill();
+      ctx.fillStyle = 'rgba(232,223,201,0.85)'; shape(ghost, y, h); ctx.fill();
       const g = ctx.createLinearGradient(0, y, 0, y + h);
-      g.addColorStop(0, hp < 0.25 ? '#ff5468' : '#ff2a44'); g.addColorStop(1, '#8a0a1c');
+      g.addColorStop(0, hp < 0.25 ? '#d24a3f' : '#c0393d'); g.addColorStop(0.5, BLOOD); g.addColorStop(1, '#4e0c11');
       ctx.fillStyle = g; shape(hp, y, h); ctx.fill();
-      ctx.strokeStyle = '#f2efe9'; ctx.lineWidth = 1.5; shape(1, y, h); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,230,200,0.18)'; shape(hp, y + 1, 3); ctx.fill(); // sheen
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 3; shape(1, y - 1, h + 2); ctx.stroke();
+      ctx.strokeStyle = BRONZE; ctx.lineWidth = 1.5; shape(1, y - 1, h + 2); ctx.stroke();
       // danger: the frame throbs red when a fighter is nearly out
       if (hp > 0 && hp < 0.25) {
         const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 140);
         ctx.save();
-        ctx.shadowColor = '#ff2a44'; ctx.shadowBlur = 8 + 10 * pulse;
-        ctx.strokeStyle = `rgba(255,42,68,${0.45 + 0.55 * pulse})`; ctx.lineWidth = 2.5;
+        ctx.shadowColor = '#c0393d'; ctx.shadowBlur = 8 + 10 * pulse;
+        ctx.strokeStyle = `rgba(200,58,60,${0.45 + 0.55 * pulse})`; ctx.lineWidth = 2.5;
         shape(1, y - 1, h + 2); ctx.stroke();
         ctx.restore();
       }
       // stamina
       const st = clamp(f.stamina / f.maxStamina, 0, 1);
-      ctx.fillStyle = 'rgba(10,10,11,0.85)'; shape(1, y + h + 4, 5); ctx.fill();
-      ctx.fillStyle = f.guardBroken > 0 ? '#ff2a44' : (st < 0.3 ? '#e8c26a' : '#cfd6dd'); shape(st, y + h + 4, 5); ctx.fill();
+      ctx.fillStyle = 'rgba(13,12,14,0.9)'; shape(1, y + h + 4, 5); ctx.fill();
+      ctx.fillStyle = f.guardBroken > 0 ? '#c0393d' : (st < 0.3 ? BRONZE : '#aab4bc'); shape(st, y + h + 4, 5); ctx.fill();
       // name
-      ctx.font = `17px ${FONT}`;
+      ctx.font = `15px ${FONT}`;
       ctx.textBaseline = 'top';
-      ctx.fillStyle = '#f2efe9';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineJoin = 'round';
+      ctx.fillStyle = PARCH;
       ctx.textAlign = right ? 'right' : 'left';
       const label = f.name.toUpperCase() + (f.isAI ? '' : (f.side === 0 ? '  · P1' : ''));
-      ctx.fillText(label, right ? x + w - 4 : x + 4, y + h + 12);
+      ctx.strokeText(label, right ? x + w - 4 : x + 4, y + h + 13);
+      ctx.fillText(label, right ? x + w - 4 : x + 4, y + h + 13);
     },
 
     /* ---------- announcements ---------- */
@@ -637,11 +649,15 @@
         ctx.rotate(-0.06);
         ctx.fillStyle = 'rgba(10,10,11,0.86)';
         ctx.fillRect(-bw / 2, -bh / 2, bw, bh + (a.sub ? 14 : 0));
-        ctx.fillStyle = '#d0142c';
-        ctx.fillRect(-bw / 2, -bh / 2 - 5, bw, 5);
-        ctx.fillRect(-bw / 2, bh / 2 + (a.sub ? 14 : 0), bw, 5);
-        // speed streaks
-        ctx.fillStyle = 'rgba(242,239,233,0.08)';
+        // bronze rules above and below, a thin blood line inside
+        ctx.fillStyle = BRONZE;
+        ctx.fillRect(-bw / 2, -bh / 2 - 3, bw, 2);
+        ctx.fillRect(-bw / 2, bh / 2 + (a.sub ? 14 : 0) + 1, bw, 2);
+        ctx.fillStyle = 'rgba(142,27,35,0.8)';
+        ctx.fillRect(-bw / 2, -bh / 2, bw, 1.5);
+        ctx.fillRect(-bw / 2, bh / 2 + (a.sub ? 14 : 0) - 1.5, bw, 1.5);
+        // drifting ash
+        ctx.fillStyle = 'rgba(232,223,201,0.06)';
         for (let i = 0; i < 6; i++) {
           const yy = -bh / 2 + ((i * 37 + t * 9) % bh);
           ctx.fillRect(-bw / 2 + ((i * 211 + t * 30) % bw), yy, 120 + i * 30, 2);
@@ -652,7 +668,7 @@
       if (a.burst) {
         ctx.save();
         ctx.rotate(t * 0.004);
-        ctx.fillStyle = a.burstColor || '#d0142c';
+        ctx.fillStyle = a.burstColor || 'rgba(142,27,35,0.92)';
         ctx.beginPath();
         const spikes = 16;
         for (let i = 0; i < spikes * 2; i++) {
@@ -665,17 +681,17 @@
       }
       ctx.scale(s, s);
       ctx.rotate(-0.06);
-      ctx.font = `${a.size || 92}px ${FONT}`;
+      ctx.font = `${Math.round((a.size || 92) * 0.78)}px ${FONT}`;
       ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       ctx.lineWidth = 12; ctx.strokeStyle = '#0a0a0b'; ctx.strokeText(a.text, 6, 6);
       ctx.fillStyle = '#0a0a0b'; ctx.fillText(a.text, 6, 6);
       ctx.lineWidth = 8; ctx.strokeStyle = '#0a0a0b'; ctx.strokeText(a.text, 0, 0);
-      ctx.fillStyle = a.color || '#f2efe9'; ctx.fillText(a.text, 0, 0);
+      ctx.fillStyle = a.color || PARCH; ctx.fillText(a.text, 0, 0);
       if (a.sub) {
-        ctx.font = `22px ${FONT}`;
+        ctx.font = `19px ${FONT}`;
         ctx.lineWidth = 5; ctx.strokeText(a.sub, 0, (a.size || 92) * 0.62);
-        ctx.fillStyle = '#ff2a44'; ctx.fillText(a.sub, 0, (a.size || 92) * 0.62);
+        ctx.fillStyle = BRONZE_HI; ctx.fillText(a.sub, 0, (a.size || 92) * 0.62);
       }
       ctx.restore();
     },

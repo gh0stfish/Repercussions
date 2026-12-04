@@ -86,7 +86,7 @@
         p.x += p.vx; p.y += p.vy;
         if (p.y < -10) this.parts[i] = this.spawn(false);
         ctx.globalAlpha = p.a;
-        ctx.fillStyle = p.red ? '#ff2a44' : '#f2efe9';
+        ctx.fillStyle = p.red ? '#b8333a' : '#e8dfc9';
         ctx.fillRect(p.x, p.y, p.r, p.r);
       }
       ctx.globalAlpha = 1;
