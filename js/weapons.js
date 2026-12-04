@@ -171,6 +171,9 @@
       tipOut.x = tx; tipOut.y = ty; return tipOut;
     },
 
+    /** Bare hands (claws and fists are drawn with the arm). */
+    none(ctx, wp, x, y) { tipOut.x = x; tipOut.y = y; return tipOut; },
+
     scythe(ctx, wp, x, y, dx, dy, s, c) {
       const L = wp.length * s, f = c.facing, nx = -dy * f, ny = dx * f;
       Draw._haft(ctx, x, y, dx, dy, 22 * s, L, s, c, 3.8);

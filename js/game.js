@@ -52,6 +52,7 @@
       REP.Renderer.setArena(this.opts.arena);
       this.effects = new REP.Effects();
       this.effects.lowQuality = !!this.settings.lowQuality;
+      REP.Renderer.flat = !!this.settings.lowQuality;
       this.roundsToWin = this.opts.rounds;
       this.roundWins = [0, 0];
       this.round = 0;

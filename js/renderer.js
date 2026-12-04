@@ -214,7 +214,7 @@
       v.z = p.z + (f.z - p.z) * a;
       v.bodyRot = p.bodyRot + (f.bodyRot - p.bodyRot) * a;
       REP.Pose.blend(p.pose, f.pose, a, v.pose);
-      REP.solvePose(v.pose, f.facing, f.scale, f.weapon.grip, f.weapon.gripSep || 10, v.joints);
+      REP.solvePose(v.pose, f.facing, f.scale, f.weapon.grip, f.weapon.gripSep || 10, v.joints, f.armF || 1);
       // victim shudder during hit-stop
       if (f.hitShake > 0) v.x += ((f.hitShake & 1) ? 1 : -1) * Math.min(4, 1 + f.hitShake * 0.35);
       return v;
@@ -373,7 +373,7 @@
         const g = gs[i];
         if (g.age > 7) continue;
         const a = 0.28 * (1 - g.age / 8);
-        REP.solvePose(g.pose, f.facing, f.scale, f.weapon.grip, f.weapon.gripSep || 10, J);
+        REP.solvePose(g.pose, f.facing, f.scale, f.weapon.grip, f.weapon.gripSep || 10, J, f.armF || 1);
         const ds = this.depthScale(g.z);
         ctx.save();
         ctx.translate(this.sx(g.x), this.groundY(g.z) - g.y * ds);
@@ -391,6 +391,38 @@
         ctx.beginPath(); ctx.arc(J.headX, J.headY, J.headR, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
       }
+    },
+
+    /** Paper grain and an ink-wash vignette over the stage (drawn, not rendered, feel). */
+    drawPaper(ctx) {
+      if (!this.paper) {
+        const c = document.createElement('canvas'); c.width = c.height = 256;
+        const g = c.getContext('2d');
+        let seed = 7;
+        const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 2600; i++) {
+          g.fillStyle = rnd() < 0.5 ? 'rgba(255,248,235,0.5)' : 'rgba(0,0,0,0.55)';
+          g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd(), 1 + rnd());
+        }
+        g.strokeStyle = 'rgba(255,248,235,0.25)'; g.lineWidth = 0.6;
+        for (let i = 0; i < 60; i++) {
+          const x = rnd() * 256, y = rnd() * 256, a = rnd() * 6.28, l = 4 + rnd() * 10;
+          g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + Math.cos(a + 1) * l * 0.5, y + Math.sin(a + 1) * l * 0.5, x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+        }
+        this.paper = ctx.createPattern(c, 'repeat');
+      }
+      const W = this.canvas.width, H = this.canvas.height;
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 0.09; ctx.fillStyle = this.paper; ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+      if (!this.vignette || this.vignetteKey !== W + 'x' + H) {
+        const v = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+        v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
+        this.vignette = v; this.vignetteKey = W + 'x' + H;
+      }
+      ctx.fillStyle = this.vignette; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
     },
 
     /* ---------- HUD ---------- */
@@ -585,6 +617,7 @@
       ctx.restore();
 
       this.drawAmbient(ctx);
+      if (!this.flat) this.drawPaper(ctx);
       if (game.effects && game.effects.drawScreen) game.effects.drawScreen(ctx, this);
       this.drawHUD(ctx, game);
       this.drawAnnouncement(ctx, game.announcement);
@@ -594,6 +627,62 @@
   /* ---------------------------------------------------------------
    * Stick figure painter. Local space: origin at the fighter's feet.
    * --------------------------------------------------------------- */
+  /* ---- ink brush ---- */
+  const TAU = Math.PI * 2;
+  function seg(ctx, ax, ay, aw, bx, by, bw) {
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+    // wound clockwise like arc(), so overlapping pieces union under nonzero
+    ctx.moveTo(ax - nx * aw / 2, ay - ny * aw / 2); ctx.lineTo(bx - nx * bw / 2, by - ny * bw / 2);
+    ctx.lineTo(bx + nx * bw / 2, by + ny * bw / 2); ctx.lineTo(ax + nx * aw / 2, ay + ny * aw / 2); ctx.closePath();
+  }
+  function dot(ctx, x, y, w) { ctx.moveTo(x + w / 2, y); ctx.arc(x, y, w / 2, 0, TAU); }
+  /** Tapered filled stroke through two or three points (one path, one fill). */
+  function brush(ctx, x1, y1, w1, x2, y2, w2, x3, y3, w3) {
+    ctx.beginPath();
+    seg(ctx, x1, y1, w1, x2, y2, w2); dot(ctx, x1, y1, w1); dot(ctx, x2, y2, w2);
+    if (x3 !== undefined) { seg(ctx, x2, y2, w2, x3, y3, w3); dot(ctx, x3, y3, w3); }
+    ctx.fill();
+  }
+  /** Ink pass (offset towards the shadow side for line-weight variation) then colour pass. */
+  function inked(ctx, ink, color, lw, s, a, b) {
+    ctx.fillStyle = ink;
+    ctx.save(); ctx.translate(0.6 * s, 0.8 * s);
+    a(lw + 3.5); if (b) b(lw + 3.5);
+    ctx.restore();
+    a(lw + 3); if (b) b(lw + 3);
+    ctx.fillStyle = color;
+    a(lw); if (b) b(lw);
+  }
+  /** A darker band along the shadow side of a limb segment (form shading). */
+  function shadeLimb(ctx, color, lw, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
+    let nx = -dy / l, ny = dx / l;
+    if (nx * 0.55 + ny * 0.83 < 0) { nx = -nx; ny = -ny; } // light comes from the upper left
+    const o = lw * 0.3;
+    ctx.strokeStyle = color; ctx.lineWidth = lw * 0.34; ctx.globalAlpha *= 0.75;
+    ctx.beginPath(); ctx.moveTo(ax + nx * o + dx * 0.12, ay + ny * o + dy * 0.12); ctx.lineTo(bx + nx * o - dx * 0.1, by + ny * o - dy * 0.1); ctx.stroke();
+    ctx.globalAlpha /= 0.75;
+  }
+  /** Sparse pen hatching on the shadow side; redrawn ~8 times a second (line boil). */
+  function hatch(ctx, ink, s, ax, ay, bx, by, lw, time, n) {
+    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
+    let nx = -dy / l, ny = dx / l;
+    if (nx * 0.55 + ny * 0.83 < 0) { nx = -nx; ny = -ny; }
+    const boil = Math.floor(time * 8);
+    ctx.strokeStyle = ink; ctx.lineWidth = 0.9 * s; ctx.globalAlpha *= 0.45;
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) {
+      const h = ((boil * 7 + i * 13) % 10) / 10;
+      const u = 0.25 + (i + h * 0.4) / (n + 1) * 0.6;
+      const px = ax + dx * u + nx * lw * 0.15, py = ay + dy * u + ny * lw * 0.15;
+      const len = lw * (0.45 + h * 0.2);
+      ctx.moveTo(px - dx / l * len * 0.5, py - dy / l * len * 0.5);
+      ctx.lineTo(px + nx * len * 0.55 + dx / l * len * 0.4, py + ny * len * 0.55 + dy / l * len * 0.4);
+    }
+    ctx.stroke();
+    ctx.globalAlpha /= 0.45;
+  }
+
   function limb(ctx, x1, y1, x2, y2, x3, y3) {
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
     if (x3 !== undefined) ctx.lineTo(x3, y3);
@@ -603,7 +692,7 @@
   function drawStickFigure(ctx, f, R) {
     const j = f.joints, L = f.look, s = f.scale;
     const acc = L.accessories;
-    const lw = L.lineW * s;
+    const lw = L.lineW * s * 1.18; // a bolder brush
     const sil = f.silhouette;
     const col = sil ? '#151517' : (f.flash > 0 ? '#ffffff' : L.body);
     const back = sil ? '#0f0f11' : (f.flash > 0 ? '#ffd0d6' : (L.bodyBack || (L.bodyBack = shade(L.body, -0.42))));
@@ -623,10 +712,13 @@
     if (acc.includes('braids')) drawHair(ctx, P, true);
 
     // ---- back layer: back arm, back leg (ink outline then colour) ----
-    const backArm = () => limb(ctx, j.shX, j.shY, j.eBx, j.eBy, j.hBx, j.hBy);
-    const backLeg = () => limb(ctx, j.hipX, j.hipY, j.kBx, j.kBy, j.ftBx, j.ftBy);
-    ctx.strokeStyle = ink; ctx.lineWidth = lw + 3.5; backLeg(); backArm();
-    ctx.strokeStyle = back; ctx.lineWidth = lw; backLeg(); backArm();
+    // Brush-and-ink limbs: tapered filled strokes (thick at the body, thin
+    // at the hands and feet), a heavier ink edge on the shadow side.
+    const big = f.monsterArm || 0;
+    const armW = lw * (1 + big * 1.4);
+    const backArm = (w) => brush(ctx, j.shX, j.shY, w, j.eBx, j.eBy, w * 0.9, j.hBx, j.hBy, w * 0.7);
+    const backLeg = (w) => brush(ctx, j.hipX, j.hipY, w * 1.1, j.kBx, j.kBy, w * 0.95, j.ftBx, j.ftBy, w * 0.68);
+    inked(ctx, ink, back, lw, s, backLeg, backArm);
 
     // off-hand weapon (dual wielders) sits behind the body
     if (wpn.grip === 'dual') REP.drawWeapon(ctx, wpn, j.hBx, j.hBy, j.wBdx, j.wBdy, s, colors);
@@ -634,11 +726,16 @@
     if (acc.includes('scarf')) drawScarf(ctx, P);
 
     // ---- torso, front leg ----
-    const torso = () => limb(ctx, j.hipX, j.hipY, j.shX, j.shY, j.neckX, j.neckY);
-    const frontLeg = () => limb(ctx, j.hipX, j.hipY, j.kFx, j.kFy, j.ftFx, j.ftFy);
-    ctx.strokeStyle = ink; ctx.lineWidth = lw + 3.5; torso(); frontLeg();
-    ctx.strokeStyle = col; ctx.lineWidth = lw * 1.12; torso();
-    ctx.lineWidth = lw; frontLeg();
+    const torso = (w) => brush(ctx, j.hipX, j.hipY, w * 1.12, j.shX, j.shY, w * (1.3 + (f.bulk || 0)), j.neckX, j.neckY, w * 0.72);
+    const frontLeg = (w) => brush(ctx, j.hipX, j.hipY, w * 1.12, j.kFx, j.kFy, w * 0.98, j.ftFx, j.ftFy, w * 0.7);
+    inked(ctx, ink, col, lw, s, torso, frontLeg);
+    if (!sil && !R.flat) {
+      shadeLimb(ctx, back, lw, j.hipX, j.hipY, j.shX, j.shY);
+      shadeLimb(ctx, back, lw, j.hipX, j.hipY, j.kFx, j.kFy);
+      hatch(ctx, ink, s, j.hipX, j.hipY, j.shX, j.shY, lw, f.time, 4);
+      hatch(ctx, ink, s, j.hipX, j.hipY, j.kFx, j.kFy, lw, f.time + 1.7, 3);
+    }
+    if (f.drawExtra) f.drawExtra(ctx, P, 'body');
 
     const along = (k) => [j.hipX + (j.shX - j.hipX) * k, j.hipY + (j.shY - j.hipY) * k];
     if (acc.includes('apron')) {
@@ -676,10 +773,14 @@
     // ---- weapon then front arm ----
     const tip = REP.drawWeapon(ctx, wpn, j.hFx, j.hFy, j.wdx, j.wdy, s, colors);
     f.tipX = tip.x; f.tipY = tip.y;
-    const frontArm = () => limb(ctx, j.shX, j.shY, j.eFx, j.eFy, j.hFx, j.hFy);
-    ctx.strokeStyle = ink; ctx.lineWidth = lw + 3.5; frontArm();
-    ctx.strokeStyle = col; ctx.lineWidth = lw; frontArm();
-    if (wpn.draw !== 'fist') {
+    const frontArm = (w) => {
+      const W = armW + (w - lw);
+      brush(ctx, j.shX, j.shY, W * 1.05, j.eFx, j.eFy, W * 0.92, j.hFx, j.hFy, W * (0.72 + big * 0.25));
+    };
+    inked(ctx, ink, f.armColor || col, lw, s, frontArm);
+    if (!sil && !R.flat) shadeLimb(ctx, back, armW, j.shX, j.shY, j.eFx, j.eFy);
+    if (f.drawExtra) f.drawExtra(ctx, P, 'arm');
+    if (wpn.draw !== 'fist' && wpn.draw !== 'none') {
       ctx.fillStyle = col;
       ctx.beginPath(); ctx.arc(j.hFx, j.hFy, lw * 0.62, 0, Math.PI * 2); ctx.fill();
     }
@@ -789,6 +890,7 @@
     // round head (plain / sack / beak)
     ctx.fillStyle = type === 'sack' ? (sil ? '#18181a' : '#a8916a') : dark;
     ctx.strokeStyle = ink; ctx.lineWidth = lw + 3.5;
+    ctx.beginPath(); ctx.arc(x + 0.6 * s, y + 0.8 * s, r, 0, Math.PI * 2); ctx.stroke();
     ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
     ctx.fill();
     ctx.strokeStyle = type === 'sack' ? (sil ? '#222' : '#cdb991') : col; ctx.lineWidth = lw * 0.85;

@@ -41,7 +41,7 @@
 
   /* Blend-in time (frames) when entering a state; the previous pose fades
    * out with an ease-out curve so transitions never snap. */
-  const BLEND = { idle: 6, walk: 5, jump: 4, dash: 3, block: 3, blockstun: 2, hitstun: 2, stunned: 3, grab: 3, throw: 3, thrown: 4, knockdown: 4, down: 4, getup: 4, victory: 8, defeat: 4 };
+  const BLEND = { idle: 6, walk: 5, jump: 4, dash: 3, block: 3, blockstun: 2, hitstun: 2, stunned: 3, grab: 3, throw: 3, thrown: 4, knockdown: 4, down: 4, getup: 4, victory: 8, defeat: 4, scripted: 4 };
 
   const TAU = Math.PI * 2;
   const wrapAngle = (a) => { a = (a || 0) % TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
@@ -167,9 +167,13 @@
     }
 
     get grounded() { return this.y <= 0.001; }
-    get invulnerable() { return !!INVULNERABLE[this.state] || (this.state === 'dash' && this.stateTime < (this.dashFrames > MOVE.dashFrames ? 13 : 9)); }
+    get invulnerable() {
+      if (this.untouchable) return true;
+      if (this.state === 'scripted' && this.script && this.script.invuln && this.script.invuln(this.stateTime)) return true;
+      return !!INVULNERABLE[this.state] || (this.state === 'dash' && this.stateTime < (this.dashFrames > MOVE.dashFrames ? 13 : 9));
+    }
     get canAct() { return !!FREE[this.state] || this.state === 'block'; }
-    get walkSpeed() { return 2.5 * (0.78 + (this.def.stats.mobility || 3) * 0.07); }
+    get walkSpeed() { return 2.5 * (0.78 + (this.def.stats.mobility || 3) * 0.07) * (this.speedMul || 1); }
     get height() { return (this.state === 'down' || this.state === 'knockdown' ? 30 : 118) * this.scale; }
 
     /** Current attack phase: 'startup' | 'active' | 'recovery' | null. */
@@ -188,6 +192,9 @@
      * ------------------------------------------------------------ */
     control(src, opp) {
       if (this.dead || this.state === 'victory' || this.state === 'defeat') return;
+      // Time Lock: frozen in place; no movement, attacks, guard or evasion.
+      // The world keeps running and the lock always expires (game.js).
+      if (this.timeLock > 0) { this.heldMx = 0; this.heldBlock = false; return; }
       const it = src.intent();
       const st = this.state;
       this.heldMx = it.mx; this.heldBlock = !!it.block;
@@ -445,6 +452,9 @@
       if (this.hpGhost > this.hp) this.hpGhost = Math.max(this.hp, this.hpGhost - this.maxHp * 0.004);
       else this.hpGhost = this.hp;
 
+      // Scripted abilities (boss powers) own the fighter only while running;
+      // flight can never outlive them.
+      if (this.state !== 'scripted') { this.script = null; this.floating = false; }
       this.updateState();
       // Chain weapons extend while swinging and go slack otherwise.
       let ext = 0;
@@ -616,6 +626,17 @@
         case 'defeat':
           this.vx *= 0.82;
           break;
+        case 'scripted': {
+          const sc = this.script;
+          if (!sc) { this.setState('idle'); break; }
+          if (sc.onFrame) sc.onFrame(this, t);
+          if (this.state === 'scripted' && this.script === sc && t >= sc.frames) {
+            this.script = null; this.floating = false;
+            if (sc.onEnd) sc.onEnd(this);
+            if (this.state === 'scripted') this.setState(this.grounded ? 'idle' : 'jump');
+          }
+          break;
+        }
         case 'victory':
           this.vx *= 0.8;
           break;
@@ -626,7 +647,10 @@
     physics() {
       this.x += this.vx;
       this.z += this.vz;
-      if (this.y > 0 || this.vy > 0) {
+      if (this.floating) {
+        // levitating: the script drives vy; never sinks below the floor
+        this.y = Math.max(0, this.y + this.vy);
+      } else if (this.y > 0 || this.vy > 0) {
         this.y += this.vy;
         // weight: a brief hang at the apex, a slightly faster fall
         let g = GRAVITY;
@@ -741,6 +765,10 @@
           if (this.rollDir) Anim.getupRoll(g, clamp(st / 30, 0, 1), Math.sign(this.rollDir * this.facing), out);
           else Anim.getup(g, clamp(st / 26, 0, 1), out);
           break;
+        case 'scripted':
+          if (this.script && this.script.pose) this.script.pose(this, clamp(st / Math.max(1, this.script.frames), 0, 1), g, out);
+          else Anim.idle(g, t, this.seed, out);
+          break;
         case 'victory': Anim.victory(g, st / 60, this.weapon.victory || 'raise', out); break;
         default:
           Anim.idle(g, t, this.seed, out);
@@ -769,7 +797,7 @@
     }
 
     solve() {
-      REP.solvePose(this.pose, this.facing, this.scale, this.weapon.grip, this.weapon.gripSep || 10, this.joints);
+      REP.solvePose(this.pose, this.facing, this.scale, this.weapon.grip, this.weapon.gripSep || 10, this.joints, this.armF || 1);
     }
 
     sfx(name) { if (name && REP.Audio && REP.Audio.play) REP.Audio.play(name); }

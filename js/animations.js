@@ -169,7 +169,7 @@
    * Solve a pose into joint positions (local space, facing applied, scale applied).
    * grip: 'one' | 'two' | 'dual' | 'fist'; gripSep: distance between hands on a two-handed weapon.
    */
-  function solve(pose, facing, scale, grip, gripSep, out) {
+  function solve(pose, facing, scale, grip, gripSep, out, armF) {
     const B = BODY, f = facing, s = scale;
     out = out || {};
     const hipX = pose.hx * f * s, hipY = pose.hy * s;
@@ -194,7 +194,8 @@
     out.kBx = tmp.jx; out.kBy = tmp.jy; out.ftBx = tmp.ex; out.ftBy = tmp.ey;
 
     // Front arm: elbow folds down/back.
-    ik(shX, shY, shX + pose.hFx * f * s, shY + pose.hFy * s, B.upperArm * s, B.foreArm * s, f, tmp);
+    const af = armF || 1; // a monstrous front arm is longer
+    ik(shX, shY, shX + pose.hFx * f * s * af, shY + pose.hFy * s * af, B.upperArm * s * af, B.foreArm * s * af, f, tmp);
     out.eFx = tmp.jx; out.eFy = tmp.jy; out.hFx = tmp.ex; out.hFy = tmp.ey;
 
     out.wdx = Math.cos(pose.w) * f;

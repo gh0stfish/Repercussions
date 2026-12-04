@@ -36,6 +36,15 @@
         this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(0, 3), max: rand(10, 22), color: i % 3 ? '#ffffff' : (accent || '#ff2a44'), size: rand(2, 4) });
       }
       if (big) { this.screenFlash = 2; this.screenFlashColor = '#ffffff'; }
+      if (big && !this.lowQuality) {
+        // ink splatter flung along the blow, and manga focus lines
+        for (let i = 0; i < 6; i++) {
+          const a = rand(-0.8, 0.8) + (dir > 0 ? 0 : Math.PI);
+          const sp = rand(2.5, 7);
+          this.add({ type: 'ink', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(1, 3), max: rand(18, 30), size: rand(2, 5.5), color: i % 3 ? '#070606' : (accent || '#a3101f'), rot: rand(0, 6) });
+        }
+        this.add({ type: 'lines', x, z, h, max: 9, size: 120, rot: rand(0, 6) });
+      }
     }
 
     /** Counter hit: a gold double ring, distinct from normal impacts. */
@@ -131,7 +140,7 @@
         p.age++;
         if (p.vx !== undefined) {
           p.x += p.vx; p.h += p.vh;
-          if (p.type === 'spark' || p.type === 'shard') { p.vh -= 0.45; p.vx *= 0.96; if (p.h < 0) { p.h = 0; p.vh *= -0.3; p.vx *= 0.6; } }
+          if (p.type === 'spark' || p.type === 'shard' || p.type === 'ink') { p.vh -= 0.45; p.vx *= 0.96; if (p.h < 0) { p.h = 0; p.vh *= -0.3; p.vx *= 0.6; } }
           else { p.vx *= 0.93; p.vh *= 0.95; }
           if (p.vr) p.rot += p.vr;
         }
@@ -237,6 +246,32 @@
           ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(0, -4 * (1 - k) - 1); ctx.lineTo(len, 0); ctx.lineTo(0, 4 * (1 - k) + 1); ctx.closePath(); ctx.fill();
           ctx.fillStyle = '#fff';
           ctx.beginPath(); ctx.moveTo(-len * 0.8, 0); ctx.lineTo(0, -1.5); ctx.lineTo(len * 0.8, 0); ctx.lineTo(0, 1.5); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        } else if (p.type === 'ink') {
+          // a brush blot that stretches along its motion and dries on the floor
+          const q = this.pos(R, p);
+          const v = Math.hypot(p.vx, p.vh), st = p.h <= 0 ? 0.35 : Math.min(2.2, 1 + v * 0.18);
+          ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(p.h <= 0 ? 0 : Math.atan2(-p.vh, p.vx));
+          ctx.globalAlpha = k > 0.6 ? (1 - k) / 0.4 : 1; ctx.fillStyle = p.color;
+          ctx.beginPath(); ctx.ellipse(0, 0, p.size * st * q.ds, p.size * (p.h <= 0 ? 0.45 : 0.75) * q.ds, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(-p.size * st * 1.4 * q.ds, 0, p.size * 0.35 * q.ds, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        } else if (p.type === 'lines') {
+          // focus lines radiating from the impact (manga speed lines)
+          const q = this.pos(R, p);
+          ctx.save(); ctx.translate(q.x, q.y);
+          ctx.globalAlpha = (1 - k) * 0.55; ctx.fillStyle = '#f2efe9';
+          ctx.beginPath();
+          for (let i = 0; i < 18; i++) {
+            const a = p.rot + i * 0.349 + (i % 3) * 0.05;
+            const r0 = p.size * (0.35 + k * 0.25), r1 = p.size * (0.75 + (i % 4) * 0.12);
+            const c = Math.cos(a), sn = Math.sin(a), w = 0.018 * (i % 2 ? 1 : 1.8);
+            ctx.moveTo(c * r0, sn * r0);
+            ctx.lineTo(Math.cos(a + w) * r1, Math.sin(a + w) * r1);
+            ctx.lineTo(Math.cos(a - w) * r1, Math.sin(a - w) * r1);
+            ctx.closePath();
+          }
+          ctx.fill();
           ctx.restore();
         } else if (p.type === 'ring' && !p.flat) {
           const q = this.pos(R, p);
