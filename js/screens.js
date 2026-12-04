@@ -179,7 +179,7 @@
             el('div', { class: 'opp-title', text: opp.title }),
             el('div', { class: 'tags' }, [
               el('span', { class: 'tag', text: wp.name }),
-              el('span', { class: 'tag', text: opp.style }),
+              el('span', { class: 'tag', text: REP.Arts.of(opp.id).name }),
               el('span', { class: 'tag', text: REP.AI.PERSONALITY[opp.personality].label }),
               el('span', { class: 'tag dim', text: REP.AI.DIFFICULTY[REP.Campaign.difficultyFor(c)].label })
             ]),
@@ -272,13 +272,13 @@
           el('div', { class: 'vs-side left' }, [
             el('div', { class: 'vs-art' }, [portrait(st.p1, 'vs-portrait', { animate: true })]),
             el('div', { class: 'vs-name', text: d1.name }),
-            el('div', { class: 'vs-sub', text: REP.Weapons[d1.weapon].name + ' · ' + d1.style })
+            el('div', { class: 'vs-sub', text: REP.Weapons[d1.weapon].name + ' · ' + REP.Arts.of(d1.id).name })
           ]),
           el('div', { class: 'vs-mark', text: 'VS' }),
           el('div', { class: 'vs-side right' }, [
             el('div', { class: 'vs-art' }, [d2 ? portrait(st.p2, 'vs-portrait', { animate: true, flip: true }) : el('div', { class: 'vs-random', text: '?' })]),
             el('div', { class: 'vs-name', text: d2 ? d2.name : 'Random' }),
-            el('div', { class: 'vs-sub', text: d2 ? REP.Weapons[d2.weapon].name + ' · ' + d2.style : 'Any champion' })
+            el('div', { class: 'vs-sub', text: d2 ? REP.Weapons[d2.weapon].name + ' · ' + REP.Arts.of(d2.id).name : 'Any champion' })
           ])
         ]));
 
@@ -410,6 +410,7 @@
         const C = REP.Characters;
         const d = C.get(id), unlocked = C.isUnlocked(id), wp = REP.Weapons[d.weapon];
         const isBoss = id === C.bossId;
+        const art = REP.Arts.of(id), moves = REP.Arts.movesFor(d, REP.compileWeapon(wp));
         const specials = [...new Set([...(wp.specials || []), ...(d.traits || [])])].map((k) => REP.SPECIALS[k]).filter(Boolean);
         return el('aside', { class: 'coll-detail panel' + (unlocked ? '' : ' locked') }, [
           el('div', { class: 'cd-art' }, [portrait(id, 'cd-portrait', { animate: unlocked, silhouette: !unlocked, pose: unlocked ? 'victory' : 'idle' })]),
@@ -422,6 +423,9 @@
             el('span', { class: 'tag dim', text: REP.AI.PERSONALITY[d.personality].label })
           ]),
           statBars(d.stats),
+          el('div', { class: 'section-label', text: 'Martial art' }),
+          el('p', { class: 'cd-special' }, [el('b', { text: art.name }), document.createTextNode(' · ' + art.origin)]),
+          el('p', { class: 'cd-art-desc', text: art.desc + ' String: ' + moves.light.map((m) => m.name).join(' → ') + '.' }),
           el('div', { class: 'section-label', text: 'Special ability' }),
           el('p', { class: 'cd-special', text: d.special }),
           specials.length ? el('ul', { class: 'cd-specials' }, specials.map((sp) => el('li', {}, [el('b', { text: sp.name }), document.createTextNode(' — ' + sp.desc)]))) : null,

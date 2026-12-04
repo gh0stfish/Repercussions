@@ -359,6 +359,40 @@
       ctx.restore();
     },
 
+    /**
+     * Motion afterimages: faint, fading silhouettes of the last few poses
+     * during swings, kicks and dashes (the smear frames of hand-drawn
+     * stick-fight animation). Lines only, one colour, no allocations.
+     */
+    drawGhosts(ctx, f) {
+      const gs = f.ghosts;
+      if (!gs) return;
+      const J = this._ghostJ || (this._ghostJ = {});
+      const col = f.look.trail || f.look.accent || '#ffffff';
+      for (let i = 0; i < gs.length; i++) {
+        const g = gs[i];
+        if (g.age > 7) continue;
+        const a = 0.28 * (1 - g.age / 8);
+        REP.solvePose(g.pose, f.facing, f.scale, f.weapon.grip, f.weapon.gripSep || 10, J);
+        const ds = this.depthScale(g.z);
+        ctx.save();
+        ctx.translate(this.sx(g.x), this.groundY(g.z) - g.y * ds);
+        ctx.scale(ds, ds);
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = f.look.lineW * f.scale * 0.9;
+        ctx.beginPath();
+        ctx.moveTo(J.ftFx, J.ftFy); ctx.lineTo(J.kFx, J.kFy); ctx.lineTo(J.hipX, J.hipY); ctx.lineTo(J.kBx, J.kBy); ctx.lineTo(J.ftBx, J.ftBy);
+        ctx.moveTo(J.hipX, J.hipY); ctx.lineTo(J.neckX, J.neckY);
+        ctx.moveTo(J.hFx, J.hFy); ctx.lineTo(J.eFx, J.eFy); ctx.lineTo(J.shX, J.shY); ctx.lineTo(J.eBx, J.eBy); ctx.lineTo(J.hBx, J.hBy);
+        const len = (f.weapon.length || 50) * f.scale * 0.9;
+        ctx.moveTo(J.hFx, J.hFy); ctx.lineTo(J.hFx + J.wdx * len, J.hFy + J.wdy * len);
+        ctx.stroke();
+        ctx.beginPath(); ctx.arc(J.headX, J.headY, J.headR, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    },
+
     /* ---------- HUD ---------- */
     drawHUD(ctx, game) {
       const k = this.k;
@@ -544,6 +578,7 @@
       if (fs.length === 2 && fs[0].z > fs[1].z) { const t = fs[0]; fs[0] = fs[1]; fs[1] = t; }
       for (const f of fs) this.drawShadow(ctx, f);
       if (game.effects) game.effects.drawBehind(ctx, this);
+      if (!(game.effects && game.effects.lowQuality)) for (let i = 0; i < game.fighters.length; i++) this.drawGhosts(ctx, game.fighters[i]);
       for (const f of fs) this.drawFighter(ctx, f);
       if (game.effects) game.effects.draw(ctx, this);
       if (game.debugHitboxes && REP.Combat) REP.Combat.drawDebug(ctx, game, this);
@@ -684,7 +719,7 @@
   function drawHead(ctx, P) {
     const { f, j, s, L, col, ink, sil } = P;
     const r = j.headR, x = j.headX, y = j.headY, fc = f.facing;
-    const tilt = f.pose.lean + f.pose.head;
+    const tilt = f.pose.lean + f.pose.head + (f.pose.rot || 0);
     const acc = L.accessories;
     const lw = L.lineW * s;
     const dark = sil ? '#121214' : '#0a0a0b';

@@ -101,7 +101,7 @@
 
       const dx = P.x - me.x, adx = Math.abs(dx), dz = P.z - me.z, adz = Math.abs(dz);
       const toward = Math.sign(dx) || me.facing;
-      const W = me.weapon.moves;
+      const W = me.moves;
       const lightReach = W.light[0].hitbox.x1 * me.scale;
       const heavyReach = W.heavy.hitbox.x1 * me.scale + (W.heavy.lunge ? W.heavy.lunge * 6 : 0);
       const grabReach = (REP.GRAB.range + 14) * me.scale;
@@ -237,7 +237,7 @@
       }
       if (adx < lightReach * (chance(D.mistake) ? 1.5 : 1.05)) {
         this.press('light', 10);
-        const max = me.weapon.moves.light.length - 1;
+        const max = me.moves.light.length - 1;
         this.comboWanted = Math.min(max, Math.floor(rand(0, max + 1) * (0.6 + D.confirm * 0.5)));
       }
     }

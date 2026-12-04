@@ -367,10 +367,25 @@
    * Hitboxes are in body units relative to the fighter's feet:
    *   x0..x1 forward reach, y0..y1 height above ground, depth = z tolerance.
    * --------------------------------------------------------------- */
-  const { easeInOutSine, easeOutCubic } = REP.U;
+  const { easeInOutSine, easeOutCubic, easeInCubic } = REP.U;
+
+  const EASES = { in: easeInCubic, out: easeOutCubic, inout: easeInOutSine };
+
+  /** Shift a partial pose a little further along the motion from `from`
+   *  to `to`, so the weapon keeps travelling through the hit instead of
+   *  freezing in mid-air while the hitbox is active. */
+  function carry(from, to, amt) {
+    const o = Object.assign({}, to);
+    for (const k of ['w', 'wB', 'hFx', 'hFy', 'hBx', 'hBy', 'lean']) {
+      if (to[k] === undefined) continue;
+      const a = from[k] === undefined ? to[k] : from[k];
+      o[k] = to[k] + (to[k] - a) * amt;
+    }
+    return o;
+  }
 
   function compileMove(raw, wp, kind) {
-    const S0 = wp.stats;
+    const S0 = raw.unarmed ? { speed: 1, damage: 1, range: 1, knockback: 1 } : wp.stats;
     const spd = S0.speed;
     const m = Object.assign({
       kind, startup: 6, active: 3, recovery: 10, damage: 50, knockback: 3, lift: 0,
@@ -387,20 +402,36 @@
     m.hitbox = Object.assign({}, m.hitbox, { x1: m.hitbox.x1 * reach });
     const total = m.startup + m.active + m.recovery;
     // The weapon travels during the last part of startup so the strike pose
-    // is reached exactly when the hitbox becomes active, then holds.
+    // is reached exactly when the hitbox becomes active, then carries on.
     const swing = Math.max(2, Math.round(m.startup * (m.swingShare || 0.4)));
     m.swingStart = m.startup - swing;
     const W = m.swingStart / total;
     const S = (m.startup + 1) / total, A = (m.startup + m.active) / total;
     const F = Math.min(0.97, A + (m.recovery * 0.45) / total);
-    m.track = [
-      { t: 0, p: m.ready || {} },
-      { t: W, p: m.wind || {}, ease: easeInOutSine },
-      { t: S, p: m.strike || {}, ease: easeOutCubic },
-      { t: A, p: m.strike || {} },
-      { t: F, p: m.follow || m.strike || {}, ease: easeInOutSine },
-      { t: 1, p: {}, ease: easeInOutSine }
-    ];
+    if (m.keys) {
+      // Authored choreography: keys placed by phase, sampled with a spline.
+      const phase = { startup: [0, m.startup + 1], active: [m.startup + 1, m.startup + m.active], recovery: [m.startup + m.active, total] };
+      m.track = [{ t: 0, p: m.ready || {} }];
+      for (const key of m.keys) {
+        const [a, b] = phase[key.ph];
+        const t = Math.min(0.995, (a + (b - a) * key.u) / total);
+        m.track.push({ t, p: key.p, ease: key.ease ? EASES[key.ease] : undefined });
+      }
+      m.track.push({ t: 1, p: m.endPose || {} });
+      m.track.sort((x, y) => x.t - y.t);
+      m.track.smooth = true;
+      m.track.polarFeet = !!m.polarFeet;
+    } else {
+      const strike = m.strike || {};
+      m.track = [
+        { t: 0, p: m.ready || {} },
+        { t: W, p: m.wind || {}, ease: easeInOutSine },
+        { t: S, p: strike, ease: easeOutCubic },
+        { t: A, p: carry(m.wind || {}, strike, 0.12) },
+        { t: F, p: m.follow || carry(m.wind || {}, strike, 0.2), ease: easeInOutSine },
+        { t: 1, p: {}, ease: easeInOutSine }
+      ];
+    }
     m.total = total;
     return m;
   }
@@ -623,6 +654,7 @@
 
   REP.Weapons = Weapons;
   REP.compileWeapon = compileWeapon;
+  REP.compileMove = compileMove;
   REP.SPECIALS = SPECIALS;
   REP.WeaponDraw = Draw;
   REP.drawWeapon = drawWeapon;

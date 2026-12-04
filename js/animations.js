@@ -10,6 +10,13 @@
  *   hBx, hBy   back hand target relative to the shoulder
  *   w          weapon angle (radians, 0 = pointing at the opponent, negative = up)
  *   wB         off-hand weapon angle (dual wielders)
+ *   rot        whole-body rotation about the waist (flips, rolls, cartwheels;
+ *              positive = tipping towards the opponent)
+ *
+ * Interpolation follows arcs: hand targets are blended in polar form around
+ * the shoulder (and, for kicks, feet around the hip), so a swing sweeps
+ * round instead of sliding in a straight line. Authored multi-key tracks are
+ * sampled with a Catmull-Rom spline so motion flows through the keys.
  * Every pose is authored facing right; the renderer mirrors it with `facing`.
  * Knees and elbows are resolved with two-bone IK, so the joints always stay attached.
  */
@@ -18,7 +25,50 @@
   const REP = window.REP = window.REP || {};
   const { lerp, clamp } = REP.U;
 
-  const KEYS = ['hx', 'hy', 'lean', 'head', 'fFx', 'fFy', 'fBx', 'fBy', 'hFx', 'hFy', 'hBx', 'hBy', 'w', 'wB'];
+  const KEYS = ['hx', 'hy', 'lean', 'head', 'fFx', 'fFy', 'fBx', 'fBy', 'hFx', 'hFy', 'hBx', 'hBy', 'w', 'wB', 'rot'];
+  const TAU = Math.PI * 2;
+  const wrap = (a) => { a %= TAU; if (a > Math.PI) a -= TAU; else if (a < -Math.PI) a += TAU; return a; };
+
+  /* ---- vector form used for interpolation ----
+   * 0 hx 1 hy 2 lean 3 head 4 rot 5 w 6 wB
+   * 7,8  front hand  (angle, radius) around the shoulder
+   * 9,10 back hand   (angle, radius)
+   * 11,12 front foot (x, y) — or (angle, radius) around the hip for kicks
+   * 13,14 back foot */
+  const VN = 15;
+  const ANG = [7, 9, 11, 13];
+  function toVec(pose, base, polarFeet, v) {
+    const g = (k) => (pose[k] !== undefined ? pose[k] : base[k]);
+    v[0] = g('hx'); v[1] = g('hy'); v[2] = g('lean'); v[3] = g('head'); v[4] = g('rot') || 0;
+    v[5] = g('w'); v[6] = g('wB');
+    let x = g('hFx'), y = g('hFy'); v[7] = Math.atan2(y, x); v[8] = Math.hypot(x, y);
+    x = g('hBx'); y = g('hBy'); v[9] = Math.atan2(y, x); v[10] = Math.hypot(x, y);
+    if (polarFeet) {
+      x = g('fFx') - v[0]; y = g('fFy') - v[1]; v[11] = Math.atan2(y, x); v[12] = Math.hypot(x, y);
+      x = g('fBx') - v[0]; y = g('fBy') - v[1]; v[13] = Math.atan2(y, x); v[14] = Math.hypot(x, y);
+    } else { v[11] = g('fFx'); v[12] = g('fFy'); v[13] = g('fBx'); v[14] = g('fBy'); }
+    return v;
+  }
+  function fromVec(v, polarFeet, out) {
+    out.hx = v[0]; out.hy = v[1]; out.lean = v[2]; out.head = v[3]; out.rot = v[4];
+    out.w = v[5]; out.wB = v[6];
+    out.hFx = Math.cos(v[7]) * v[8]; out.hFy = Math.sin(v[7]) * v[8];
+    out.hBx = Math.cos(v[9]) * v[10]; out.hBy = Math.sin(v[9]) * v[10];
+    if (polarFeet) {
+      out.fFx = v[0] + Math.cos(v[11]) * v[12]; out.fFy = Math.min(0, v[1] + Math.sin(v[11]) * v[12]);
+      out.fBx = v[0] + Math.cos(v[13]) * v[14]; out.fBy = Math.min(0, v[1] + Math.sin(v[13]) * v[14]);
+    } else { out.fFx = v[11]; out.fFy = v[12]; out.fBx = v[13]; out.fBy = v[14]; }
+    return out;
+  }
+  /** Make each angle in `v` continuous with `ref` (shortest way round). */
+  function unwrapTo(v, ref, polarFeet) {
+    for (let i = 0; i < 4; i++) {
+      const k = ANG[i];
+      if (k >= 11 && !polarFeet) break;
+      v[k] = ref[k] + wrap(v[k] - ref[k]);
+    }
+  }
+  const V0 = new Float64Array(VN), V1 = new Float64Array(VN), V2 = new Float64Array(VN), V3 = new Float64Array(VN), VR = new Float64Array(VN);
 
   /** Body proportions at scale 1. */
   const BODY = {
@@ -30,24 +80,23 @@
   const Pose = {
     KEYS,
     make(p) {
-      const o = { hx: 0, hy: -50, lean: 0.08, head: 0, fFx: 11, fFy: 0, fBx: -13, fBy: 0, hFx: 12, hFy: 26, hBx: 6, hBy: 28, w: -0.9, wB: 1.2 };
+      const o = { hx: 0, hy: -50, lean: 0.08, head: 0, fFx: 11, fFy: 0, fBx: -13, fBy: 0, hFx: 12, hFy: 26, hBx: 6, hBy: 28, w: -0.9, wB: 1.2, rot: 0 };
       return p ? Object.assign(o, p) : o;
     },
     copy(src, dst) {
       dst = dst || {};
-      for (let i = 0; i < KEYS.length; i++) dst[KEYS[i]] = src[KEYS[i]];
+      for (let i = 0; i < KEYS.length; i++) dst[KEYS[i]] = src[KEYS[i]] || 0;
       return dst;
     },
-    /** out = a + (b - a) * t. Missing keys in b keep a's value. */
+    /** out = a + (b - a) * t, with the hands moving on arcs around the
+     *  shoulder. Missing keys in b keep a's value. */
     blend(a, b, t, out) {
       out = out || {};
-      for (let i = 0; i < KEYS.length; i++) {
-        const k = KEYS[i];
-        const av = a[k];
-        const bv = b[k] === undefined ? av : b[k];
-        out[k] = av + (bv - av) * t;
-      }
-      return out;
+      if (t <= 0) return Pose.copy(a, out);
+      toVec(a, a, false, V1); toVec(b, a, false, V2); unwrapTo(V2, V1, false);
+      for (let i = 0; i < VN; i++) VR[i] = V1[i] + (V2[i] - V1[i]) * t;
+      VR[4] = V1[4] + wrap(V2[4] - V1[4]) * t; // body rotation: shortest way round
+      return fromVec(VR, false, out);
     },
     /** Apply a partial pose (overrides) on top of a base pose, weighted by t. */
     over(base, partial, t, out) {
@@ -68,22 +117,31 @@
      * Values not given in a keyframe fall back to `base`.
      */
     sample(track, t, base, out) {
-      out = Pose.copy(base, out || {});
-      if (!track || !track.length) return out;
+      out = out || {};
+      if (!track || !track.length) return Pose.copy(base, out);
       let i = 0;
       while (i < track.length - 1 && track[i + 1].t <= t) i++;
       const A = track[i];
       const B = track[Math.min(i + 1, track.length - 1)];
       let k = 0;
       if (B !== A && B.t > A.t) k = clamp((t - A.t) / (B.t - A.t), 0, 1);
-      if (B.ease) k = B.ease(k);
-      for (let j = 0; j < KEYS.length; j++) {
-        const key = KEYS[j];
-        const av = A.p[key] !== undefined ? A.p[key] : base[key];
-        const bv = B.p[key] !== undefined ? B.p[key] : base[key];
-        out[key] = av + (bv - av) * k;
+      const pf = !!track.polarFeet;
+      toVec(A.p, base, pf, V1); toVec(B.p, base, pf, V2); unwrapTo(V2, V1, pf);
+      if (track.smooth && !B.ease) {
+        // Catmull-Rom through the neighbouring keys: no stop at every key
+        const P0 = track[Math.max(0, i - 1)], P3 = track[Math.min(track.length - 1, i + 2)];
+        toVec(P0.p, base, pf, V0); unwrapTo(V0, V1, pf);
+        toVec(P3.p, base, pf, V3); unwrapTo(V3, V2, pf);
+        const k2 = k * k, k3 = k2 * k;
+        for (let j = 0; j < VN; j++) {
+          const p0 = V0[j], p1 = V1[j], p2 = V2[j], p3 = V3[j];
+          VR[j] = 0.5 * (2 * p1 + (p2 - p0) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k2 + (3 * p1 - p0 - 3 * p2 + p3) * k3);
+        }
+      } else {
+        if (B.ease) k = B.ease(k);
+        for (let j = 0; j < VN; j++) VR[j] = V1[j] + (V2[j] - V1[j]) * k;
       }
-      return out;
+      return fromVec(VR, pf, out);
     }
   };
 
@@ -155,8 +213,27 @@
     out.eBx = tmp.jx; out.eBy = tmp.jy; out.hBx = tmp.ex; out.hBy = tmp.ey;
     out.wBdx = Math.cos(pose.wB) * f;
     out.wBdy = Math.sin(pose.wB);
+
+    // Whole-body rotation about the waist (flips, rolls, cartwheels).
+    const rot = pose.rot || 0;
+    out.rot = rot;
+    if (rot) {
+      const th = rot * f, c = Math.cos(th), sn = Math.sin(th);
+      const px = hipX + (shX - hipX) * 0.35, py = hipY + (shY - hipY) * 0.35;
+      for (let i = 0; i < ROT_PTS.length; i += 2) {
+        const kx = ROT_PTS[i], ky = ROT_PTS[i + 1];
+        const dx = out[kx] - px, dy = out[ky] - py;
+        out[kx] = px + dx * c - dy * sn;
+        out[ky] = py + dx * sn + dy * c;
+      }
+      let dx = out.wdx, dy = out.wdy;
+      out.wdx = dx * c - dy * sn; out.wdy = dx * sn + dy * c;
+      dx = out.wBdx; dy = out.wBdy;
+      out.wBdx = dx * c - dy * sn; out.wBdy = dx * sn + dy * c;
+    }
     return out;
   }
+  const ROT_PTS = ['hipX', 'hipY', 'shX', 'shY', 'neckX', 'neckY', 'headX', 'headY', 'kFx', 'kFy', 'ftFx', 'ftFy', 'kBx', 'kBy', 'ftBx', 'ftBy', 'eFx', 'eFy', 'hFx', 'hFy', 'eBx', 'eBy', 'hBx', 'hBy'];
 
   /* ------------------------------------------------------------------
    * Shared animation library (weapon-independent movements).
@@ -166,6 +243,8 @@
   const _getDown = {};
   const KNEEL = Pose.make({ hx: -4, hy: -30, lean: 0.45, head: 0.1, fFx: 14, fFy: 0, fBx: -14, fBy: 0, hFx: 10, hFy: 30, hBx: 4, hBy: 30, w: 0.6, wB: 1.1 });
   const TUCK = Pose.make({ hx: 0, hy: -18, lean: 1.0, head: 0.5, fFx: 12, fFy: -6, fBx: 4, fBy: -2, hFx: 10, hFy: 20, hBx: 8, hBy: 20, w: 0.9, wB: 1.2 });
+
+  const WALK = { lift: 9, bob: 2.5, stride: 1 };
 
   const Anim = {
     /** Idle: breathing, sway, weapon bob, occasional stance shift. */
@@ -189,20 +268,58 @@
     },
 
     /** Walking cycle. dir = +1 forward, -1 backward relative to facing; depth = |z velocity| share. */
-    walk(guard, phase, speed01, dir, out) {
+    walk(guard, phase, speed01, dir, out, gait) {
       out = Pose.copy(guard, out);
+      const G = gait || WALK;
       const s = Math.sin(phase), c = Math.cos(phase);
-      const stride = 13 * speed01;
+      const stride = 13 * speed01 * (G.stride || 1);
+      const lift = G.lift || 9, bob = G.bob || 2.5;
       out.fFx = guard.fFx + s * stride;
-      out.fFy = -Math.max(0, c) * 9 * speed01;
+      out.fFy = -Math.max(0, c) * lift * speed01;
       out.fBx = guard.fBx - s * stride;
-      out.fBy = -Math.max(0, -c) * 9 * speed01;
-      out.hy = guard.hy - Math.abs(c) * 2.5 * speed01 + 1;
-      out.lean = guard.lean + 0.06 * dir * speed01;
+      out.fBy = -Math.max(0, -c) * lift * speed01;
+      out.hy = guard.hy - Math.abs(c) * bob * speed01 + 1;
+      if (G.hop) { const h = Math.abs(Math.sin(phase * 2)) * G.hop * speed01; out.hy -= h; out.fFy -= h * 0.8; out.fBy -= h * 0.8; }
+      out.lean = guard.lean + 0.06 * dir * speed01 + (G.lean || 0) * speed01;
+      if (G.sway) out.lean += s * G.sway * speed01;
+      if (G.hxSway) out.hx += c * G.hxSway * speed01;
       out.hFx += -s * 2 * speed01;
       out.hBx += s * 3 * speed01;
       out.w += s * 0.06 * speed01;
-      out.head += -0.04 * dir * speed01;
+      out.head += -0.04 * dir * speed01 - (G.sway || 0) * s * 0.5 * speed01;
+      return out;
+    },
+
+    /** Per-art idle rhythm layered on the shared idle. */
+    idleStyle(out, t, seed, style, amt) {
+      switch (style) {
+        case 'still':   // a swordsman's stillness: only the breath
+          out.hx *= 0.4; out.hy -= 0.5;
+          break;
+        case 'bounce': { // boxer's bounce on the balls of the feet
+          const b = Math.abs(Math.sin(t * 5.2 + seed)) * (amt || 2);
+          out.hy -= b; out.fFy -= b * 0.55; out.fBy -= b * 0.55;
+          out.hFy -= b * 0.4; out.hBy -= b * 0.4;
+          break;
+        }
+        case 'ginga': { // capoeira: rocking step back and forth
+          const g = Math.sin(t * 3.1 + seed);
+          out.fBx += g * 12; out.fFx -= g * 4; out.hx -= g * 5;
+          out.lean += g * 0.12; out.hy += Math.abs(g) * 4;
+          out.hBx -= g * 6; out.hBy -= Math.max(0, g) * 14;
+          break;
+        }
+        case 'flow': { // continuous circular weapon motion
+          out.hFx += Math.sin(t * 2.4 + seed) * 3; out.hFy += Math.cos(t * 2.4 + seed) * 3;
+          out.w += Math.sin(t * 2.4 + seed) * 0.12; out.wB += Math.cos(t * 2.4 + seed) * 0.12;
+          out.hx += Math.sin(t * 1.2 + seed) * 1.5;
+          break;
+        }
+        case 'heavy': // slow, weighty breathing
+          out.hy += Math.sin(t * 1.6 + seed) * 1.2; out.lean += Math.sin(t * 1.6 + seed) * 0.02;
+          break;
+        default: break;
+      }
       return out;
     },
 
@@ -359,6 +476,62 @@
       out.lean = guard.lean + 0.35 * dir;
       out.fFx = guard.fFx + 14 * dir; out.fBx = guard.fBx - 10 * dir; out.fBy = -6;
       out.hBx -= 8 * dir;
+      return out;
+    },
+
+    /**
+     * Styled dash. k = 0..1 through the dash, dir = +1 forward / -1 back.
+     *   run      the default lunge          glide  low skim, feet on the floor
+     *   slide    a long low slide            leap   a forward bound
+     *   hop      a quick back step           skip   a light double-skip back
+     *   backflip a full backward somersault
+     * Height comes from the pose (hip and feet lift together), so the
+     * physics stays on the ground and only the figure leaves it.
+     */
+    dashStyle(guard, dir, k, style, out) {
+      const arc = Math.sin(Math.PI * Math.min(1, k));
+      switch (style) {
+        case 'glide':
+          Anim.dash(guard, dir, out);
+          out.hy = guard.hy + 4; out.lean = guard.lean + 0.15 * dir; out.fBy = -2;
+          break;
+        case 'slide':
+          Anim.dash(guard, dir, out);
+          out.hy = guard.hy + 20; out.lean = guard.lean + 0.5 * dir;
+          out.fFx = guard.fFx + 26 * dir; out.fFy = 0; out.fBx = guard.fBx - 18 * dir; out.fBy = 0;
+          out.hBx -= 6; out.hBy += 6;
+          break;
+        case 'leap': {
+          Anim.dash(guard, dir, out);
+          const h = arc * 16;
+          out.hy -= h + 4; out.fFy = -h - 10 * arc; out.fBy = -h - 4 * arc;
+          out.fFx = guard.fFx + 10; out.fBx = guard.fBx - 6;
+          out.lean = guard.lean + 0.3;
+          break;
+        }
+        case 'skip': {
+          Anim.dash(guard, dir, out);
+          const h = Math.abs(Math.sin(Math.PI * 2 * Math.min(1, k))) * 7;
+          out.hy = guard.hy - h + 3; out.fFy = -h; out.fBy = -h * 0.6;
+          out.lean = guard.lean - 0.12;
+          break;
+        }
+        case 'backflip': {
+          Pose.copy(guard, out);
+          const u = Math.min(1, k / 0.85);
+          const e = u * u * (3 - 2 * u);              // smoothstep spin
+          const h = Math.sin(Math.PI * u) * 26;       // airborne height
+          const tuck = Math.sin(Math.PI * u);
+          out.rot = -TAU * e;
+          out.hy = guard.hy - h + tuck * 6;
+          out.fFx = guard.fFx * (1 - tuck) + 6 * tuck; out.fFy = -h - tuck * 10;
+          out.fBx = guard.fBx * (1 - tuck) - 2 * tuck; out.fBy = -h - tuck * 8;
+          out.hFy -= tuck * 6; out.hBy -= tuck * 6; out.head += tuck * 0.3;
+          break;
+        }
+        default:
+          Anim.dash(guard, dir, out);
+      }
       return out;
     },
 

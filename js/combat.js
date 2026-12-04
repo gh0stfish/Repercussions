@@ -97,6 +97,21 @@
       const ch = clamp((Math.max(hb.y0, def.y) + Math.min(hb.y1, def.y + def.height)) / 2, def.y + 20, def.y + def.height - 10);
       const cz = (att.z + def.z) / 2 + 1;
 
+      // Parry: guard raised just before the blow lands (not a held guard).
+      if (blocking && def.state === 'block' && def.stateTime <= (def.parryWindow || 0) && !move.guardBreak) {
+        def.parryWindow = 0;
+        def.stamina = Math.min(def.maxStamina, def.stamina + 12);
+        att.parried(move.kind === 'heavy');
+        def.vx = -def.facing * 0.8;
+        game.hitstop = Math.max(game.hitstop, 10);
+        def.hitShake = 0;
+        REP.Renderer.addShake(4);
+        if (fx) { fx.counterFlash(cx, cz, ch); fx.blockSpark(cx, cz, ch, att.facing); }
+        game.popText(def, 'PARRY', '#7ad8ff');
+        this.sfx('parry');
+        att.moveHit = true;
+        return;
+      }
       if (blocking) {
         const breaks = move.guardBreak || def.stamina - move.guardDamage <= 0;
         if (breaks) {

@@ -32,6 +32,19 @@ on the right.
 Keyboard (for desktop testing): **WASD** move, **Space** jump, **J** light,
 **K** heavy, **L** block, **I** grab, **Esc/P** pause, **H** hitbox overlay.
 
+Raise your guard just before a blow lands to **parry** it: the attacker is
+knocked off balance and open to a punish. A guard that is already held only
+blocks, and tapping block repeatedly does not parry.
+
+## Martial arts
+
+Every fighter practises a real-world art (`js/arts.js`). The art sets their
+stance, footwork, idle rhythm and dash style, such as a capoeira ginga, a
+boxer's bounce, or a ninja's backflip. It also weaves unarmed techniques
+into the light string: Muay Thai knees and roundhouses, Silat sweeps,
+taekwondo axe kicks, the sumo tachiai, savate side kicks. Somersault kicks
+replace the aerial for the acrobatic arts.
+
 ## Code layout
 
 | file | role |
@@ -40,6 +53,7 @@ Keyboard (for desktop testing): **WASD** move, **Space** jump, **J** light,
 | `js/audio.js` | synthesised SFX and arena music (Web Audio) |
 | `js/movesets.js`, `js/weapons.js` | attack data and the modular weapon system |
 | `js/characters.js` | starters, the 20 champions and Vharzun |
+| `js/arts.js` | martial arts: stances, gaits, dashes, kicks and light strings |
 | `js/animations.js`, `js/fighter.js` | jointed pose/IK animation and fighter state machine |
 | `js/combat.js`, `js/effects.js` | hitboxes, damage, blocking, grabs; particles |
 | `js/renderer.js` | arenas, fighters, HUD (rendering only) |

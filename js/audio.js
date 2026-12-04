@@ -131,6 +131,13 @@
       tone({ f: vary(2380, 0.04), type: 'triangle', v: 0.12, dur: 0.18 });
       noise({ type: 'highpass', f: 3500, v: 0.2, dur: 0.04 });
     },
+    parry() {
+      // bright ringing clash: two detuned bells and a sharp transient
+      tone({ f: vary(1900, 0.02), type: 'triangle', v: 0.2, dur: 0.45 });
+      tone({ f: vary(2850, 0.02), type: 'sine', v: 0.12, dur: 0.6 });
+      tone({ f: 1200, to: 2400, type: 'square', bp: 2600, q: 5, v: 0.1, dur: 0.06 });
+      noise({ type: 'highpass', f: 5000, v: 0.28, dur: 0.05 });
+    },
     guardBreak() {
       tone({ f: 900, to: 180, type: 'sawtooth', lp: 3000, lpTo: 400, v: 0.3, dur: 0.35 });
       noise({ type: 'bandpass', f: 3000, to: 600, q: 0.8, v: 0.5, dur: 0.3 });

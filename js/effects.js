@@ -98,6 +98,11 @@
       let list = this.trails.get(f.id);
       if (!list) { list = []; this.trails.set(f.id, list); }
       const m = f.move;
+      if (f.state === 'attack' && m && m.limb === 'footB' && f.stateTime >= m.startup - 3 && f.stateTime <= m.startup + m.active + 1) {
+        // kick arc: a thin smear along the shin, foot end strongest
+        const j = f.joints;
+        list.push({ bx: f.x + (j.kBx + (j.ftBx - j.kBx) * 0.45), bh: f.y - (j.kBy + (j.ftBy - j.kBy) * 0.45), tx: f.x + j.ftBx, th: f.y - j.ftBy, z: f.z, age: 0, heavy: false, color: f.look.trail || f.look.accent, style: 'arc', width: 0.7 });
+      }
       const swinging = f.state === 'attack' && m && m.trail !== false && f.stateTime >= m.swingStart && f.stateTime <= m.startup + m.active + 1;
       if (swinging) {
         const j = f.joints, len = (f.weapon.length || 50) * f.scale;
