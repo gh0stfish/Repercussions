@@ -1,0 +1,307 @@
+/* REPERCUSSION — martial arts: what makes each fighter move like themselves.
+ *
+ * A weapon's moveset says WHAT a fighter swings. Their martial art says HOW
+ * they carry themselves: stance, footwork, idle rhythm, how they dash and
+ * evade, and the unarmed techniques (kicks, knees, elbows, charges) woven
+ * into their light-attack string. Two fighters with the same moveset (the
+ * bo staff and the spear, say) therefore look and play differently.
+ *
+ *   stance   additive offsets to the weapon's guard pose
+ *   gait     walk style (see GAITS)
+ *   idle     idle rhythm: still | bounce | ginga | flow | heavy | normal
+ *   dash     { fwd: run|glide|slide|leap, back: hop|skip|backflip }
+ *   string   light chain: 'L0'..'L3' = the weapon's lights, 'K:<id>' = technique
+ *   air      optional aerial replacement ('K:flip')
+ *
+ * Techniques are authored as multi-key choreography (keys by phase:
+ * startup / active / recovery, u = 0..1 within the phase) and sampled with
+ * a spline, feet moving on arcs around the hip.
+ */
+(function () {
+  'use strict';
+  const REP = window.REP = window.REP || {};
+
+  /* ------------------------------------------------------------------
+   * Technique library (body units, authored facing right; base = guard).
+   * ------------------------------------------------------------------ */
+  const T = {
+    /** Front snap / push kick (mae-geri, teep, the "Spartan" kick). */
+    front: { name: 'Push Kick', startup: 7, active: 3, recovery: 13, damage: 40, knockback: 6.5, stun: 18, guardDamage: 14,
+      limb: 'footB', polarFeet: true, hitbox: { x0: 10, x1: 62, y0: 30, y1: 84, depth: 18 },
+      keys: [
+        { ph: 'startup', u: 0.55, p: { fBx: 8, fBy: -34, lean: -0.06, hx: -2, hy: -49, fFx: 4 } },
+        { ph: 'active', u: 0, ease: 'out', p: { fBx: 50, fBy: -46, lean: -0.28, hx: 3, hy: -49, fFx: 2 } },
+        { ph: 'active', u: 1, p: { fBx: 52, fBy: -48, lean: -0.3, hx: 3, hy: -49, fFx: 2 } },
+        { ph: 'recovery', u: 0.4, p: { fBx: 12, fBy: -30, lean: -0.1, fFx: 6 } }
+      ] },
+    /** Muay Thai roundhouse: step out, pivot, swing the shin through. */
+    roundhouse: { name: 'Roundhouse Kick', startup: 8, active: 3, recovery: 14, damage: 52, knockback: 6.5, stun: 20, guardDamage: 16,
+      limb: 'footB', polarFeet: true, hitbox: { x0: 14, x1: 66, y0: 50, y1: 104, depth: 20 },
+      keys: [
+        { ph: 'startup', u: 0.45, p: { fBx: -24, fBy: -12, lean: 0.12, hy: -46, hBx: 12, hBy: 16 } },
+        { ph: 'startup', u: 0.8, p: { fBx: 2, fBy: -60, lean: -0.25, hy: -50, hBx: -10, hBy: 20 } },
+        { ph: 'active', u: 0, ease: 'out', p: { fBx: 50, fBy: -68, lean: -0.5, hx: -2, hy: -50, fFx: 4, hBx: -16, hBy: 14 } },
+        { ph: 'active', u: 1, p: { fBx: 50, fBy: -62, lean: -0.5, hx: -2, hy: -50, fFx: 4, hBx: -16, hBy: 14 } },
+        { ph: 'recovery', u: 0.35, p: { fBx: 28, fBy: -40, lean: -0.3 } },
+        { ph: 'recovery', u: 0.7, p: { fBx: -4, fBy: -14, lean: 0 } }
+      ] },
+    /** Rising knee (Muay Thai khao), hands pulling into the clinch. */
+    knee: { name: 'Rising Knee', startup: 6, active: 3, recovery: 11, damage: 42, knockback: 3.5, stun: 20, lunge: 2.5, guardDamage: 12,
+      limb: 'knee', hitbox: { x0: 4, x1: 40, y0: 55, y1: 105, depth: 18 },
+      keys: [
+        { ph: 'startup', u: 0.5, p: { fBx: -6, fBy: -18, hx: 2, lean: 0.05 } },
+        { ph: 'active', u: 0, ease: 'out', p: { fBx: 12, fBy: -44, hx: 8, hy: -50, lean: -0.18, hFx: 22, hFy: 22, hBx: 18, hBy: 24 } },
+        { ph: 'active', u: 1, p: { fBx: 13, fBy: -45, hx: 8, hy: -50, lean: -0.2, hFx: 22, hFy: 24, hBx: 18, hBy: 26 } },
+        { ph: 'recovery', u: 0.5, p: { fBx: 2, fBy: -14, hx: 4 } }
+      ] },
+    /** Side thrust kick (yoko-geri / savate chassé): lean away, leg like a spear. */
+    side: { name: 'Side Kick', startup: 8, active: 3, recovery: 14, damage: 48, knockback: 9, stun: 20, guardDamage: 18,
+      limb: 'footB', polarFeet: true, hitbox: { x0: 14, x1: 70, y0: 40, y1: 92, depth: 16 },
+      keys: [
+        { ph: 'startup', u: 0.55, p: { fBx: 6, fBy: -40, lean: -0.3, hx: -4, hy: -50 } },
+        { ph: 'active', u: 0, ease: 'out', p: { fBx: 56, fBy: -56, lean: -0.75, hx: -6, hy: -50, head: 0.3, fFx: -2 } },
+        { ph: 'active', u: 1, p: { fBx: 57, fBy: -57, lean: -0.78, hx: -6, hy: -50, head: 0.3, fFx: -2 } },
+        { ph: 'recovery', u: 0.45, p: { fBx: 10, fBy: -36, lean: -0.3, hx: -3 } }
+      ] },
+    /** Taekwondo axe kick: leg rises straight past the head and chops down. */
+    axe: { name: 'Axe Kick', startup: 11, active: 3, recovery: 14, damage: 56, knockback: 4, stun: 22, guardDamage: 22,
+      limb: 'footB', polarFeet: true, hitbox: { x0: 12, x1: 58, y0: 20, y1: 125, depth: 18 },
+      keys: [
+        { ph: 'startup', u: 0.5, p: { fBx: -10, fBy: -60, lean: -0.2, hy: -50 } },
+        { ph: 'startup', u: 0.85, p: { fBx: 24, fBy: -100, lean: -0.4, hy: -51, hx: -2 } },
+        { ph: 'active', u: 0, ease: 'in', p: { fBx: 44, fBy: -34, lean: 0.15, hx: 4, hy: -48 } },
+        { ph: 'active', u: 1, p: { fBx: 44, fBy: -24, lean: 0.2, hx: 5 } },
+        { ph: 'recovery', u: 0.5, p: { fBx: 20, fBy: 0, fFx: 4 } }
+      ] },
+    /** Crescent / armada: the leg sweeps a full arc over the top. */
+    crescent: { name: 'Crescent Kick', startup: 10, active: 4, recovery: 15, damage: 58, knockback: 7, stun: 22, guardDamage: 18,
+      limb: 'footB', polarFeet: true, hitbox: { x0: -6, x1: 68, y0: 50, y1: 116, depth: 22 },
+      keys: [
+        { ph: 'startup', u: 0.35, p: { fBx: -30, fBy: -10, lean: 0.35, hy: -42, rot: 0.2 } },
+        { ph: 'startup', u: 0.8, p: { fBx: -6, fBy: -98, lean: -0.2, hy: -50, rot: -0.3 } },
+        { ph: 'active', u: 0, p: { fBx: 46, fBy: -74, lean: -0.45, hy: -50, rot: -0.15 } },
+        { ph: 'active', u: 1, p: { fBx: 54, fBy: -48, lean: -0.4, hy: -50, rot: 0 } },
+        { ph: 'recovery', u: 0.4, p: { fBx: 26, fBy: -12, lean: -0.1 } }
+      ] },
+    /** Low sweep (rasteira / sapuan): drop, spin the leg along the floor. */
+    sweep: { name: 'Leg Sweep', startup: 9, active: 4, recovery: 17, damage: 44, knockback: 3, lift: 3, knockdown: true, stun: 22, guardDamage: 12,
+      limb: 'footB', polarFeet: true, hitbox: { x0: 0, x1: 72, y0: 0, y1: 26, depth: 22 },
+      keys: [
+        { ph: 'startup', u: 0.5, p: { hy: -24, lean: 0.55, hx: -2, fFx: 14, fBx: -36, fBy: -2, hBx: 8, hBy: 30 } },
+        { ph: 'active', u: 0, p: { hy: -22, lean: 0.6, fFx: 14, fBx: 56, fBy: -3, hx: 2 } },
+        { ph: 'active', u: 1, p: { hy: -22, lean: 0.6, fFx: 14, fBx: 62, fBy: -2, hx: 2 } },
+        { ph: 'recovery', u: 0.5, p: { hy: -30, lean: 0.3, fBx: 10, fBy: 0 } }
+      ] },
+    /** Shoulder barge. */
+    shoulder: { name: 'Shoulder Barge', startup: 9, active: 5, recovery: 14, damage: 46, knockback: 8.5, stun: 22, lunge: 6, guardDamage: 26,
+      limb: 'body', hitbox: { x0: 4, x1: 42, y0: 50, y1: 115, depth: 20 },
+      keys: [
+        { ph: 'startup', u: 0.6, p: { hy: -44, lean: -0.12, hx: -6, fFx: 8, fBx: -20 } },
+        { ph: 'active', u: 0, ease: 'out', p: { hy: -44, lean: 0.55, hx: 14, fFx: 30, fBx: -24, head: 0.2 } },
+        { ph: 'active', u: 1, p: { hy: -44, lean: 0.55, hx: 16, fFx: 32, fBx: -22, head: 0.2 } },
+        { ph: 'recovery', u: 0.5, p: { lean: 0.25, hx: 8, fFx: 22 } }
+      ] },
+    /** Sumo tachiai: an explosive low charge from a crouch. */
+    tachiai: { name: 'Tachiai', startup: 10, active: 5, recovery: 16, damage: 54, knockback: 10, stun: 22, lunge: 7, guardDamage: 30,
+      limb: 'body', hitbox: { x0: 4, x1: 44, y0: 30, y1: 105, depth: 22 },
+      keys: [
+        { ph: 'startup', u: 0.6, p: { hy: -34, lean: 0.4, hx: -8, fFx: 16, fBx: -26, head: -0.2 } },
+        { ph: 'active', u: 0, ease: 'out', p: { hy: -38, lean: 0.8, hx: 16, fFx: 34, fBx: -26, head: 0.1 } },
+        { ph: 'active', u: 1, p: { hy: -38, lean: 0.8, hx: 18, fFx: 36, fBx: -24, head: 0.1 } },
+        { ph: 'recovery', u: 0.5, p: { hy: -42, lean: 0.35, hx: 8, fFx: 24 } }
+      ] },
+    /** Headbutt: dirty, dizzying. */
+    headbutt: { name: 'Headbutt', startup: 8, active: 3, recovery: 15, damage: 48, knockback: 5, stun: 26, guardDamage: 14,
+      limb: 'head', hitbox: { x0: 4, x1: 36, y0: 90, y1: 128, depth: 16 },
+      keys: [
+        { ph: 'startup', u: 0.6, p: { lean: -0.3, head: -0.4, hx: -4 } },
+        { ph: 'active', u: 0, ease: 'out', p: { lean: 0.55, head: 0.45, hx: 10, fFx: 22 } },
+        { ph: 'active', u: 1, p: { lean: 0.6, head: 0.5, hx: 11, fFx: 22 } },
+        { ph: 'recovery', u: 0.5, p: { lean: 0.25, head: 0.2, hx: 5 } }
+      ] },
+    /** Close elbow (Kali / Muay Thai sok). */
+    elbow: { name: 'Elbow', startup: 5, active: 2, recovery: 10, damage: 34, knockback: 2.5, stun: 17, guardDamage: 10,
+      limb: 'elbow', hitbox: { x0: 4, x1: 38, y0: 80, y1: 122, depth: 16 },
+      keys: [
+        { ph: 'startup', u: 0.5, p: { hBx: -6, hBy: -4, lean: -0.1 } },
+        { ph: 'active', u: 0, ease: 'out', p: { hBx: 6, hBy: -6, lean: 0.45, hx: 7, head: 0.1, fFx: 18 } },
+        { ph: 'active', u: 1, p: { hBx: 7, hBy: -6, lean: 0.48, hx: 7, head: 0.1, fFx: 18 } },
+        { ph: 'recovery', u: 0.5, p: { lean: 0.2 } }
+      ] },
+    /** Somersault kick (aerial): a full backflip with the leg whipping up. */
+    flip: { name: 'Somersault Kick', air: true, startup: 5, active: 6, recovery: 12, damage: 50, knockback: 5, lift: 3, stun: 20,
+      limb: 'footB', polarFeet: true, hitbox: { x0: -14, x1: 62, y0: -10, y1: 110, depth: 22 },
+      endPose: { rot: -Math.PI * 2 },
+      keys: [
+        { ph: 'startup', u: 0.6, p: { rot: -1.3, fBx: 16, fBy: -84, fFx: 6, fFy: -40 } },
+        { ph: 'active', u: 0, p: { rot: -2.6, fBx: 44, fBy: -80 } },
+        { ph: 'active', u: 1, p: { rot: -3.8, fBx: 40, fBy: -60 } },
+        { ph: 'recovery', u: 0.5, p: { rot: -5.4, fBx: 10, fBy: -30, fFy: -20 } }
+      ] }
+  };
+
+  /* ------------------------------------------------------------------
+   * Footwork.
+   * ------------------------------------------------------------------ */
+  const GAITS = {
+    walk:   { lift: 9, bob: 2.5, stride: 1 },
+    glide:  { lift: 2.5, bob: 0.6, stride: 0.85 },                 // suri-ashi / fencing: feet skim the floor
+    bounce: { lift: 6, bob: 0.5, stride: 0.9, hop: 3.5 },          // boxer's bounce
+    march:  { lift: 12, bob: 3.5, stride: 1.05, lean: -0.02 },     // armoured / drill step
+    prowl:  { lift: 6, bob: 1.5, stride: 1.15, lean: 0.12 },       // low, stalking
+    stomp:  { lift: 13, bob: 4, stride: 1, lean: 0.1, sway: 0.06 },// heavy, shoulders rolling
+    dance:  { lift: 7, bob: 1.2, stride: 1, sway: 0.08, hop: 1.5 },// wushu: light and flowing
+    ginga:  { lift: 5, bob: 1, stride: 0.9, sway: 0.15, hxSway: 5 } // capoeira rocking step
+  };
+
+  /* ------------------------------------------------------------------
+   * The arts.
+   * ------------------------------------------------------------------ */
+  const ARTS = {
+    iaido: { name: 'Iaidō & Kenjutsu', origin: 'Japan',
+      desc: 'Stillness, then one cut. Sliding footwork that never leaves the floor.',
+      stance: { hy: 3, fFx: 2, fBx: -2 }, gait: 'glide', idle: 'still', dash: { fwd: 'glide', back: 'skip' },
+      string: ['L0', 'L1', 'L2'] },
+    pollaxe: { name: 'Armoured Combat (Fiore)', origin: 'Italy',
+      desc: 'Plate-armoured fighting: heavy marching steps and a boot to open the guard.',
+      stance: { hy: 1, fFx: 2, fBx: -3, lean: -0.02 }, gait: 'march', idle: 'heavy', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'L1'] },
+    kali: { name: 'Kali / Eskrima', origin: 'Philippines',
+      desc: 'Flowing figure-eight blade work, triangle footwork and close-range elbows.',
+      stance: { hy: 2, lean: 0.04 }, gait: 'bounce', idle: 'flow', dash: { fwd: 'run', back: 'skip' },
+      string: ['L0', 'L1', 'K:elbow', 'L3'] },
+    silat: { name: 'Pencak Silat', origin: 'Indonesia',
+      desc: 'Low, coiling stances and sweeps that take the legs out from under you.',
+      stance: { hy: 6, lean: 0.06, fFx: 3, fBx: -3 }, gait: 'prowl', idle: 'flow', dash: { fwd: 'slide', back: 'hop' },
+      string: ['L0', 'L1', 'K:sweep'] },
+    zweihander: { name: 'Zweihänder (Landsknecht)', origin: 'Germany',
+      desc: 'Momentum swordsmanship: wide arcs carried by the whole body, then a shoulder barge.',
+      stance: { hy: 2, fFx: 3, fBx: -4 }, gait: 'march', idle: 'heavy', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'L1', 'K:shoulder'] },
+    shaolin: { name: 'Shaolin Staff (Gun)', origin: 'China',
+      desc: 'Acrobatic staff fighting: springing footwork, side kicks and somersaults.',
+      stance: { hy: 4, fFx: 3, fBx: -4 }, gait: 'dance', idle: 'bounce', bounce: 1.6, dash: { fwd: 'leap', back: 'backflip' },
+      string: ['L0', 'K:side', 'L2'], air: 'K:flip' },
+    hoplite: { name: 'Hoplite Spear (Doru)', origin: 'Ancient Greece',
+      desc: 'Disciplined, upright spear drill: patient thrusts behind a marching advance.',
+      stance: { hy: 0, lean: -0.02 }, gait: 'march', idle: 'still', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'L1', 'L2'] },
+    fencing: { name: 'Classical Fencing', origin: 'France',
+      desc: 'Bladed stance, a light bounce, and lunges that arrive before you see them.',
+      stance: { hy: 2, lean: -0.04, fFx: 3, fBx: -3 }, gait: 'glide', idle: 'bounce', bounce: 1.2, dash: { fwd: 'glide', back: 'skip' },
+      string: ['L0', 'L1', 'L2'] },
+    meteor: { name: 'Meteor Hammer (Liuxingchui)', origin: 'China',
+      desc: 'A weight on a cord, kept in orbit by the hips; the legs join the rhythm.',
+      stance: { hy: 2 }, gait: 'dance', idle: 'flow', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'K:roundhouse', 'L1'] },
+    muaythai: { name: 'Muay Thai', origin: 'Thailand',
+      desc: 'The art of eight limbs: fists, knees and the roundhouse kick, on a constant bounce.',
+      stance: { hy: 1, lean: -0.04 }, gait: 'bounce', idle: 'bounce', bounce: 2.4, dash: { fwd: 'run', back: 'skip' },
+      string: ['L0', 'L1', 'K:knee', 'K:roundhouse'] },
+    ninjutsu: { name: 'Ninjutsu', origin: 'Japan',
+      desc: 'Low and silent: slides, sweeps and backflips out of reach.',
+      stance: { hy: 7, lean: 0.1, fFx: 2, fBx: -3 }, gait: 'prowl', idle: 'flow', dash: { fwd: 'slide', back: 'backflip' },
+      string: ['L0', 'L1', 'L2', 'K:sweep'], air: 'K:flip' },
+    glima: { name: 'Viking Glíma', origin: 'Scandinavia',
+      desc: 'Norse wrestling and axe work: stomping advance, a boot to the chest.',
+      stance: { hy: 2, lean: 0.06, fFx: 2, fBx: -3 }, gait: 'stomp', idle: 'heavy', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'L1', 'K:front'] },
+    wushu: { name: 'Wushu (Guandao)', origin: 'China',
+      desc: 'Performance-born polearm forms: spinning, leaping, crescent kicks.',
+      stance: { hy: 4, fFx: 4, fBx: -4 }, gait: 'dance', idle: 'flow', dash: { fwd: 'leap', back: 'backflip' },
+      string: ['L0', 'K:crescent', 'L2'], air: 'K:flip' },
+    sumo: { name: 'Sumo', origin: 'Japan',
+      desc: 'Wide, low and immovable, then an explosive tachiai charge.',
+      stance: { hy: 7, fFx: 5, fBx: -5, lean: 0.08 }, gait: 'march', idle: 'heavy', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'K:tachiai', 'L1'] },
+    capoeira: { name: 'Capoeira', origin: 'Brazil',
+      desc: 'Always moving in the ginga: crescent kicks, sweeps and flips.',
+      stance: { hy: 5, lean: 0.06 }, gait: 'ginga', idle: 'ginga', dash: { fwd: 'slide', back: 'backflip' },
+      string: ['L0', 'K:crescent', 'K:sweep'], air: 'K:flip' },
+    karate: { name: 'Okinawan Karate (Kobudō)', origin: 'Okinawa',
+      desc: 'Rooted stances, crisp economical strikes and the front snap kick.',
+      stance: { hy: 5, fFx: 3, fBx: -3 }, gait: 'glide', idle: 'still', dash: { fwd: 'glide', back: 'hop' },
+      string: ['L0', 'L1', 'K:front'] },
+    savate: { name: 'Savate & La Canne', origin: 'France',
+      desc: 'French boxing with a gentleman\'s cane: bouncing footwork and chassé kicks.',
+      stance: { hy: 1, lean: -0.03 }, gait: 'bounce', idle: 'bounce', bounce: 1.6, dash: { fwd: 'glide', back: 'skip' },
+      string: ['L0', 'K:side', 'L2'] },
+    swiss: { name: 'Swiss Halberd Drill', origin: 'Switzerland',
+      desc: 'Pike-square discipline: measured marching, hook, thrust and cleave.',
+      stance: { hy: 1, fFx: 2, fBx: -2 }, gait: 'march', idle: 'still', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'L1', 'L2'] },
+    taekwondo: { name: 'Taekwondo & Tessen', origin: 'Korea / Japan',
+      desc: 'Iron fans in the hands, but the legs do the talking: axe and crescent kicks.',
+      stance: { hy: 2, lean: -0.05 }, gait: 'bounce', idle: 'bounce', bounce: 1.8, dash: { fwd: 'leap', back: 'backflip' },
+      string: ['L0', 'L1', 'K:axe', 'K:crescent'] },
+    brawler: { name: 'Street Brawling', origin: 'Back alleys',
+      desc: 'No form, no rules: lurching steps, wild chops and a headbutt.',
+      stance: { hy: 3, lean: 0.12 }, gait: 'stomp', idle: 'normal', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'K:headbutt', 'L2'] },
+    liechtenauer: { name: 'German Longsword (HEMA)', origin: 'Holy Roman Empire',
+      desc: 'Liechtenauer\'s art: strong upright guards, cuts from the shoulder, a knee in the bind.',
+      stance: { hy: 1 }, gait: 'walk', idle: 'still', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'L1', 'K:knee'] },
+    kusarigama: { name: 'Kusarigama-jutsu', origin: 'Japan',
+      desc: 'Sickle and weighted chain: crouched, patient, a kick when the chain is out.',
+      stance: { hy: 6, lean: 0.08, fFx: 2, fBx: -3 }, gait: 'prowl', idle: 'flow', dash: { fwd: 'slide', back: 'skip' },
+      string: ['L0', 'K:front', 'L1'] },
+    collector: { name: 'The Collection', origin: 'Every art Vharzun has taken',
+      desc: 'A gliding, unhurried mastery stolen from every champion he has claimed.',
+      stance: { hy: 2 }, gait: 'glide', idle: 'still', dash: { fwd: 'glide', back: 'skip' },
+      string: ['L0', 'K:crescent', 'L1'] }
+  };
+
+  /** Which art each fighter practises. */
+  const CHAR_ART = {
+    duelist: 'iaido', warden: 'pollaxe', seraph: 'kali', grimm: 'silat', bertha: 'zweihander',
+    lotus: 'shaolin', rook: 'hoplite', corvin: 'fencing', magda: 'meteor', brutus: 'muaythai',
+    nyx: 'ninjutsu', jack: 'glima', tessaly: 'wushu', ox: 'sumo', vesper: 'capoeira',
+    ember: 'karate', silas: 'savate', juno: 'swiss', mara: 'taekwondo', dregg: 'brawler',
+    aldric: 'liechtenauer', wick: 'kusarigama', vharzun: 'collector'
+  };
+
+  /* ------------------------------------------------------------------
+   * Compile a fighter's moves: weapon moves + the art's string.
+   * ------------------------------------------------------------------ */
+  const cache = new Map();
+
+  function technique(id, wp, def) {
+    const raw = T[id];
+    if (!raw) throw new Error('Unknown technique ' + id);
+    // unarmed strikes scale with the fighter's power, not the weapon
+    const pw = def.stats.power || 3;
+    const r = Object.assign({}, raw, { unarmed: true, damage: Math.round(raw.damage * (0.8 + pw * 0.07)), trail: false, technique: id });
+    return REP.compileMove(r, wp, 'light');
+  }
+
+  const Arts = {
+    ARTS, CHAR_ART, GAITS, TECHNIQUES: T,
+
+    of(charId) { return ARTS[CHAR_ART[charId]] || ARTS.iaido; },
+
+    /** { light[], heavy, air } for a character (weapon moves + art string). */
+    movesFor(def, wp) {
+      const key = def.id + '|' + wp.id;
+      if (cache.has(key)) return cache.get(key);
+      const art = Arts.of(def.id);
+      const wm = wp.moves;
+      const light = [];
+      for (const entry of art.string || ['L0', 'L1', 'L2']) {
+        let mv = null;
+        if (entry[0] === 'L') mv = wm.light[Math.min(wm.light.length - 1, +entry.slice(1))];
+        else mv = technique(entry.slice(2), wp, def);
+        light.push(Object.assign({}, mv, { comboIndex: light.length }));
+      }
+      // Flurry promises a four-hit chain: keep at least four.
+      while (wp.specials.includes('flurry') && light.length < 4) light.push(Object.assign({}, wm.light[light.length % wm.light.length], { comboIndex: light.length }));
+      const air = art.air ? technique(art.air.slice(2), wp, def) : wm.air;
+      air.air = true;
+      const moves = { light, heavy: wm.heavy, air };
+      cache.set(key, moves);
+      return moves;
+    }
+  };
+
+  REP.Arts = Arts;
+})();

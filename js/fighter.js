@@ -41,8 +41,10 @@
 
   /* Blend-in time (frames) when entering a state; the previous pose fades
    * out with an ease-out curve so transitions never snap. */
-  const BLEND = { idle: 6, walk: 5, jump: 4, dash: 3, block: 3, blockstun: 2, hitstun: 2, stunned: 3, grab: 3, throw: 3, thrown: 4, knockdown: 4, down: 4, getup: 4, victory: 8, defeat: 4 };
+  const BLEND = { idle: 6, walk: 5, jump: 4, dash: 3, block: 3, blockstun: 2, hitstun: 2, stunned: 3, grab: 3, throw: 3, thrown: 4, knockdown: 4, down: 4, getup: 4, victory: 8, defeat: 4, scripted: 4 };
 
+  const TAU = Math.PI * 2;
+  const wrapAngle = (a) => { a = (a || 0) % TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
   const approach = (v, target, step) => (v < target ? Math.min(target, v + step) : Math.max(target, v - step));
 
   /** Universal grab, shared by every fighter. */
@@ -103,8 +105,16 @@
       this.seed = Math.random() * 6;
       this.walkPhase = 0;
 
+      // Martial art: stance, footwork, idle rhythm, dash style and the
+      // light string (weapon strikes woven with kicks, knees, sweeps...).
+      this.art = REP.Arts.of(this.charId);
+      this.moves = REP.Arts.movesFor(this.def, this.weapon);
+      this.gait = REP.Arts.GAITS[this.art.gait] || REP.Arts.GAITS.walk;
       this.guard = Pose.make(this.weapon.guard_pose);
-      this.pose = Pose.make(this.weapon.guard_pose);
+      Pose.add(this.guard, this.art.stance || {});
+      this.pose = Pose.copy(this.guard, {});
+      this.dashStyle = 'run';
+      this.dashFrames = MOVE.dashFrames;
       this._target = Pose.make();
       this._prevPose = Pose.make();
       this.blendIn = 0;
@@ -124,6 +134,15 @@
       this.downTime = 38;
       this.hitShake = 0;        // victim shudder during hit-stop (visual)
       this._tmpPose = Pose.make();
+      // Motion afterimages: a small ring of recent poses, recorded only
+      // during fast motion (swings, kicks, dashes). Preallocated.
+      this.ghosts = [];
+      for (let i = 0; i < 4; i++) this.ghosts.push({ x: 0, y: 0, z: 0, age: 99, pose: Pose.make() });
+      this.ghostHead = 0;
+      // Secondary motion: head and torso lag behind the body slightly and
+      // settle with a damped spring, so movement flows instead of locking.
+      this.sec = { lean: 0, lv: 0, head: 0, hv: 0, hy: 0, yv: 0 };
+      this.parryT = 0;          // frames since block was pressed (parry window)
       this.solve();
       // Previous-step snapshot for render interpolation.
       this.prev = { x: this.x, y: this.y, z: this.z, bodyRot: 0, pose: Pose.copy(this.pose, {}) };
@@ -137,8 +156,9 @@
     }
 
     setState(s) {
-      if (this.state === s && s !== 'attack') return;
+      if (this.state === s && s !== 'attack' && s !== 'scripted') return;
       Pose.copy(this.pose, this._prevPose); // blend out of the previous pose
+      this._prevPose.rot = wrapAngle(this._prevPose.rot); // a finished flip is upright again
       this.blendIn = 1;
       this.blendDur = BLEND[s] || 4;
       if (s !== 'attack') { this.queued = null; this.queuedT = 0; }
@@ -147,9 +167,13 @@
     }
 
     get grounded() { return this.y <= 0.001; }
-    get invulnerable() { return !!INVULNERABLE[this.state] || (this.state === 'dash' && this.stateTime < 9); }
+    get invulnerable() {
+      if (this.untouchable) return true;
+      if (this.state === 'scripted' && this.script && this.script.invuln && this.script.invuln(this.stateTime)) return true;
+      return !!INVULNERABLE[this.state] || (this.state === 'dash' && this.stateTime < (this.dashFrames > MOVE.dashFrames ? 13 : 9));
+    }
     get canAct() { return !!FREE[this.state] || this.state === 'block'; }
-    get walkSpeed() { return 2.5 * (0.78 + (this.def.stats.mobility || 3) * 0.07); }
+    get walkSpeed() { return 2.5 * (0.78 + (this.def.stats.mobility || 3) * 0.07) * (this.speedMul || 1); }
     get height() { return (this.state === 'down' || this.state === 'knockdown' ? 30 : 118) * this.scale; }
 
     /** Current attack phase: 'startup' | 'active' | 'recovery' | null. */
@@ -168,6 +192,9 @@
      * ------------------------------------------------------------ */
     control(src, opp) {
       if (this.dead || this.state === 'victory' || this.state === 'defeat') return;
+      // Time Lock: frozen in place; no movement, attacks, guard or evasion.
+      // The world keeps running and the lock always expires (game.js).
+      if (this.timeLock > 0) { this.heldMx = 0; this.heldBlock = false; return; }
       const it = src.intent();
       const st = this.state;
       this.heldMx = it.mx; this.heldBlock = !!it.block;
@@ -191,7 +218,7 @@
           else if (src.consume('heavy')) { this.queued = 'heavy'; this.queuedT = 18; }
         }
         if (chainOpen) {
-          const list = this.weapon.moves.light;
+          const list = this.moves.light;
           // only take a press when it can be used; otherwise it stays buffered
           const canChain = m.kind === 'light' && !m.air && this.comboIndex < list.length - 1;
           if (canChain && (this.queued === 'light' || src.consume('light'))) {
@@ -200,7 +227,7 @@
           }
           const canHeavy = m.kind === 'light' && !m.air && this.moveHit && this.heavyCooldown <= 0;
           if (canHeavy && (this.queued === 'heavy' || src.consume('heavy'))) {
-            this.startAttack(this.weapon.moves.heavy, 0);
+            this.startAttack(this.moves.heavy, 0);
             return;
           }
         }
@@ -208,6 +235,7 @@
         // Heavy attacks stay fully committed.
         if (m.kind === 'light' && !m.air && it.block && t >= total - Math.ceil(m.recovery * 0.35) && this.guardBroken <= 0 && this.stamina > 0) {
           this.move = null;
+          this.parryWindow = 0; // cancelling into guard never parries
           this.setState('block');
           return;
         }
@@ -220,12 +248,12 @@
         const sp = this.walkSpeed;
         this.vx = approach(this.vx, it.mx * sp * MOVE.airMax, sp * MOVE.airAccel);
         this.vz = approach(this.vz, it.mz * sp * 0.5, sp * MOVE.airAccel * 0.6);
-        if (src.consume('light') || src.consume('heavy')) this.startAttack(this.weapon.moves.air, 0);
+        if (src.consume('light') || src.consume('heavy')) this.startAttack(this.moves.air, 0);
         return;
       }
 
       // ---- end of a dash can be cancelled into an action ----
-      const dashCancel = st === 'dash' && this.stateTime >= MOVE.dashCancel && this.grounded;
+      const dashCancel = st === 'dash' && this.stateTime >= MOVE.dashCancel + (this.dashFrames - MOVE.dashFrames) && this.grounded;
       if (!this.canAct && !dashCancel) return;
 
       // ---- landing recovery ----
@@ -238,13 +266,19 @@
       // ---- actions (priority: grab > heavy > light) ----
       if (this.grounded) {
         if (this.grabCooldown <= 0 && src.consume('grab')) { this.startGrab(); return; }
-        if (this.heavyCooldown <= 0 && src.consume('heavy')) { this.startAttack(this.weapon.moves.heavy, 0); return; }
-        if (src.consume('light')) { this.startAttack(this.weapon.moves.light[0], 0); return; }
+        if (this.heavyCooldown <= 0 && src.consume('heavy')) { this.startAttack(this.moves.heavy, 0); return; }
+        if (src.consume('light')) { this.startAttack(this.moves.light[0], 0); return; }
       }
 
       // ---- blocking ----
       if (it.block && this.grounded && this.guardBroken <= 0 && this.stamina > 0) {
-        if (st !== 'block') { this.setState('block'); }
+        if (st !== 'block') {
+          // A fresh guard opens a short parry window. Re-tapping block faster
+          // than the lockout gives no window, so mashing cannot parry.
+          this.parryWindow = this.frame - (this.lastBlockStart || -999) > 30 ? 6 : 0;
+          this.lastBlockStart = this.frame;
+          this.setState('block');
+        }
         // plant the feet (quick stop), slow guarded shuffle in depth only
         this.vx = approach(this.vx, 0, this.walkSpeed * MOVE.decel * 1.5);
         this.vz = it.mz * this.walkSpeed * 0.25;
@@ -305,7 +339,13 @@
     startDash(dir) {
       this.setState('dash');
       this.dashDir = dir;
-      this.dashV = this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16);
+      const fwd = dir * this.facing > 0;
+      const d = this.art.dash || {};
+      this.dashStyle = (fwd ? d.fwd : d.back) || (fwd ? 'run' : 'hop');
+      // a somersault or a bound takes longer, covering ground more slowly
+      const long = this.dashStyle === 'backflip' || this.dashStyle === 'leap';
+      this.dashFrames = long ? 22 : MOVE.dashFrames;
+      this.dashV = this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16) * (long ? 0.85 : this.dashStyle === 'slide' ? 1.08 : 1);
       this.dashVz = 0;
       this.vx = dir * this.dashV * 0.75;
       this.vz = 0;
@@ -318,6 +358,7 @@
     startSidestep(dirZ) {
       this.setState('dash');
       this.dashDir = 0;
+      this.dashStyle = 'run'; this.dashFrames = MOVE.dashFrames;
       this.dashV = 0;
       this.dashVz = dirZ * 5.2;
       this.vx *= 0.3;
@@ -349,6 +390,17 @@
       this.flash = 2;
     }
 
+    /** Attacker whose blow was parried: knocked off balance, open to a punish. */
+    parried(heavy) {
+      this.hitHigh = true;
+      this.setState('hitstun');
+      this.stunFrames = heavy ? 30 : 22;
+      this.vx = -this.facing * 2.2;
+      this.lastHitHeavy = false;
+      this.move = null;
+      this.flash = 3;
+    }
+
     guardBreak() {
       this.setState('stunned');
       this.stunFrames = 70;
@@ -378,6 +430,7 @@
     update() {
       if (this.state !== 'thrown') this.bodyRot = 0;
       this.time += 1 / 60;
+      this.frame = (this.frame || 0) + 1;
       this.stateTime++;
       if (this.flash > 0) this.flash--;
       if (this.landT > 0) this.landT--;
@@ -399,6 +452,9 @@
       if (this.hpGhost > this.hp) this.hpGhost = Math.max(this.hp, this.hpGhost - this.maxHp * 0.004);
       else this.hpGhost = this.hp;
 
+      // Scripted abilities (boss powers) own the fighter only while running;
+      // flight can never outlive them.
+      if (this.state !== 'scripted') { this.script = null; this.floating = false; }
       this.updateState();
       // Chain weapons extend while swinging and go slack otherwise.
       let ext = 0;
@@ -409,7 +465,43 @@
       this.extend = (this.extend || 0) + (ext - (this.extend || 0)) * (ext ? 0.6 : 0.15);
       if (this.state !== 'thrown') this.physics();
       this.buildPose();
+      this.secondary();
       this.solve();
+      this.recordGhost();
+    }
+
+    /** Damped-spring follow-through on the torso, head and hips. */
+    secondary() {
+      const S = this.sec, p = this.pose;
+      if (!this._secInit) { S.lean = p.lean; S.head = p.head; S.hy = p.hy; this._secInit = true; }
+      // a stiff spring (k) with damping (d): lags a frame or two, then settles
+      const k = 0.32, d = 0.62;
+      S.lv = (S.lv + (p.lean - S.lean) * k) * d; S.lean += S.lv;
+      S.hv = (S.hv + (p.head - S.head) * k * 0.8) * d; S.head += S.hv;
+      S.yv = (S.yv + (p.hy - S.hy) * k) * d; S.hy += S.yv;
+      // Only the overshoot is applied, and never to the striking limb: hits
+      // land exactly where the hitbox says. Body rotation (flips) is exempt.
+      const w = (this.state === 'attack' || this.state === 'dash') ? 0.35 : 0.6;
+      if (!p.rot) {
+        p.head += (S.head - p.head) * w * 0.8 + (S.lean - p.lean) * -0.4 * w;
+        p.lean += (S.lean - p.lean) * w * 0.5;
+        p.hy += (S.hy - p.hy) * w * 0.5;
+      }
+    }
+
+    recordGhost() {
+      const gs = this.ghosts;
+      for (let i = 0; i < gs.length; i++) gs[i].age++;
+      let fast = false;
+      if (this.state === 'attack' && this.move) {
+        const m = this.move, t = this.stateTime;
+        fast = t >= m.swingStart && t <= m.startup + m.active;
+      } else if (this.state === 'dash') fast = this.stateTime < this.dashFrames * 0.7;
+      if (fast && (this.stateTime & 1) === 0) {
+        const g = gs[this.ghostHead]; this.ghostHead = (this.ghostHead + 1) % gs.length;
+        g.x = this.x; g.y = this.y; g.z = this.z; g.age = 0;
+        Pose.copy(this.pose, g.pose);
+      }
     }
 
     updateState() {
@@ -435,8 +527,8 @@
             if (this.grounded) {
               this.setState(Math.abs(this.vx) > 0.35 ? 'walk' : 'idle');
               // a press buffered right at the end of the string starts a new one
-              if (q === 'light') this.startAttack(this.weapon.moves.light[0], 0);
-              else if (q === 'heavy' && this.heavyCooldown <= 0) this.startAttack(this.weapon.moves.heavy, 0);
+              if (q === 'light') this.startAttack(this.moves.light[0], 0);
+              else if (q === 'heavy' && this.heavyCooldown <= 0) this.startAttack(this.moves.heavy, 0);
             } else this.setState('jump');
           }
           break;
@@ -457,11 +549,11 @@
           break;
         case 'dash': {
           // burst, then ease off; the tail hands its momentum to walking
-          const k = Math.min(1, t / MOVE.dashFrames);
+          const k = Math.min(1, t / this.dashFrames);
           const prof = t < 2 ? 0.85 + 0.15 * t : Math.pow(1 - k, 1.6);
           if (this.dashDir) this.vx = this.dashDir * this.dashV * prof;
           if (this.dashVz) this.vz = this.dashVz * prof;
-          if (t >= MOVE.dashFrames) { this.setState('idle'); this.landT = 6; }
+          if (t >= this.dashFrames) { this.setState('idle'); this.landT = this.dashFrames > MOVE.dashFrames ? MOVE.landDip : 6; }
           break;
         }
         case 'hitstun':
@@ -534,6 +626,17 @@
         case 'defeat':
           this.vx *= 0.82;
           break;
+        case 'scripted': {
+          const sc = this.script;
+          if (!sc) { this.setState('idle'); break; }
+          if (sc.onFrame) sc.onFrame(this, t);
+          if (this.state === 'scripted' && this.script === sc && t >= sc.frames) {
+            this.script = null; this.floating = false;
+            if (sc.onEnd) sc.onEnd(this);
+            if (this.state === 'scripted') this.setState(this.grounded ? 'idle' : 'jump');
+          }
+          break;
+        }
         case 'victory':
           this.vx *= 0.8;
           break;
@@ -544,7 +647,10 @@
     physics() {
       this.x += this.vx;
       this.z += this.vz;
-      if (this.y > 0 || this.vy > 0) {
+      if (this.floating) {
+        // levitating: the script drives vy; never sinks below the floor
+        this.y = Math.max(0, this.y + this.vy);
+      } else if (this.y > 0 || this.vy > 0) {
         this.y += this.vy;
         // weight: a brief hang at the apex, a slightly faster fall
         let g = GRAVITY;
@@ -598,14 +704,16 @@
           // travelled, so the planted foot stays planted (no skating).
           const amp = Math.max(0.35, Math.sqrt(sp));
           this.walkPhase += Math.min(0.45, (Math.PI * v) / (2 * 13 * amp * this.scale)) + 0.01;
-          Anim.walk(g, this.walkPhase, amp, dir, out);
+          Anim.walk(g, this.walkPhase, amp, dir, out, this.gait);
           break;
         }
         case 'dash': {
-          const k = Math.min(1, st / MOVE.dashFrames);
-          Anim.dash(g, this.dashDir ? Math.sign(this.dashDir * this.facing) : 0, out);
+          const k = Math.min(1, st / this.dashFrames);
+          const ddir = this.dashDir ? Math.sign(this.dashDir * this.facing) : 0;
+          if (ddir) Anim.dashStyle(g, ddir, k, this.dashStyle, out);
+          else Anim.dash(g, 0, out);
           // settle out of the lunge over the tail of the dash
-          if (k > 0.6) Pose.blend(out, g, (k - 0.6) / 0.4 * 0.7, out);
+          if (k > 0.6 && this.dashStyle !== 'backflip') Pose.blend(out, g, (k - 0.6) / 0.4 * 0.7, out);
           break;
         }
         case 'jump':
@@ -657,8 +765,14 @@
           if (this.rollDir) Anim.getupRoll(g, clamp(st / 30, 0, 1), Math.sign(this.rollDir * this.facing), out);
           else Anim.getup(g, clamp(st / 26, 0, 1), out);
           break;
+        case 'scripted':
+          if (this.script && this.script.pose) this.script.pose(this, clamp(st / Math.max(1, this.script.frames), 0, 1), g, out);
+          else Anim.idle(g, t, this.seed, out);
+          break;
         case 'victory': Anim.victory(g, st / 60, this.weapon.victory || 'raise', out); break;
-        default: Anim.idle(g, t, this.seed, out);
+        default:
+          Anim.idle(g, t, this.seed, out);
+          Anim.idleStyle(out, t, this.seed, this.art.idle, this.art.bounce);
       }
       // Smoothly blend out of the previous state's pose (ease-out). Attacks
       // blend across their wind-up, so a swing grows out of whatever the
@@ -683,7 +797,7 @@
     }
 
     solve() {
-      REP.solvePose(this.pose, this.facing, this.scale, this.weapon.grip, this.weapon.gripSep || 10, this.joints);
+      REP.solvePose(this.pose, this.facing, this.scale, this.weapon.grip, this.weapon.gripSep || 10, this.joints, this.armF || 1);
     }
 
     sfx(name) { if (name && REP.Audio && REP.Audio.play) REP.Audio.play(name); }

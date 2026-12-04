@@ -88,16 +88,36 @@
 
     applyHit(att, def, move, game, hb) {
       if (def.invulnerable || def.dead) return;
+      // a counter stance (boss) turns the blow aside and answers it
+      if (def.counterArmed && def.counterArmed(att, move, game)) { att.moveHit = true; return; }
       const fx = REP.Game.effects;
       const dirToAtt = Math.sign(att.x - def.x) || -def.facing;
       const fromFront = dirToAtt === def.facing;
-      const blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
+      let blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
+      // Vharzun's Absolute Guard: wards any blow from the front while he is in neutral
+      if (!blocking && fromFront && def.bossCtl && def.bossCtl.absoluteGuard(att, move)) blocking = true;
       // contact point for effects
       const cx = clamp(def.x - dirToAtt * 8, Math.min(hb.x0, hb.x1), Math.max(hb.x0, hb.x1));
       const ch = clamp((Math.max(hb.y0, def.y) + Math.min(hb.y1, def.y + def.height)) / 2, def.y + 20, def.y + def.height - 10);
       const cz = (att.z + def.z) / 2 + 1;
 
+      // Parry: guard raised just before the blow lands (not a held guard).
+      if (blocking && def.state === 'block' && def.stateTime <= (def.parryWindow || 0) && !move.guardBreak) {
+        def.parryWindow = 0;
+        def.stamina = Math.min(def.maxStamina, def.stamina + 12);
+        att.parried(move.kind === 'heavy');
+        def.vx = -def.facing * 0.8;
+        game.hitstop = Math.max(game.hitstop, 10);
+        def.hitShake = 0;
+        REP.Renderer.addShake(4);
+        if (fx) { fx.counterFlash(cx, cz, ch); fx.blockSpark(cx, cz, ch, att.facing); }
+        game.popText(def, 'PARRY', '#7ad8ff');
+        this.sfx('parry');
+        att.moveHit = true;
+        return;
+      }
       if (blocking) {
+        if (def.bossCtl) def.bossCtl.onBlock(att, move);
         const breaks = move.guardBreak || def.stamina - move.guardDamage <= 0;
         if (breaks) {
           def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.3));
@@ -162,6 +182,7 @@
       const kb = move.knockback * (heavyweight ? 0.65 : 1);
       const stun = Math.round(move.stun * (heavyweight && move.kind === 'light' ? 0.78 : 1));
 
+      if (move.realityBreak && att.bossCtl) att.bossCtl.onRealityHit();
       if (def.hp <= 0) {
         this.kill(att, def, move, game);
       } else if (move.knockdown || !def.grounded || def.comboTaken >= (heavyweight ? 5 : 7)) {
@@ -188,6 +209,8 @@
     },
 
     kill(att, def, move, game) {
+      // the boss's first two forms transform instead of falling
+      if (def.bossCtl && def.bossCtl.interceptKO(att, def)) return;
       def.hp = 0;
       def.dead = true;
       def.knockDown(att.facing * Math.max(move.knockback, 7), Math.max(move.lift || 0, 6.5));
@@ -232,9 +255,9 @@
       const dmg = Math.round(G.damage * scaling * (att.def.stats.power ? 0.85 + att.def.stats.power * 0.05 : 1));
       v.hp = Math.max(0, v.hp - dmg);
       game.registerHit(att, v, dmg);
-      if (v.hp <= 0) { v.dead = true; v.knockDown(att.facing * 6, 4); game.onKO(att, v); }
-      else v.knockDown(att.facing * 5, 3.5);
-      v.y = 0.01;
+      if (v.hp <= 0 && v.bossCtl && v.bossCtl.interceptKO(att, v)) { /* transforming */ }
+      else if (v.hp <= 0) { v.dead = true; v.knockDown(att.facing * 6, 4); game.onKO(att, v); v.y = 0.01; }
+      else { v.knockDown(att.facing * 5, 3.5); v.y = 0.01; }
       game.hitstop = Math.max(game.hitstop, 8);
       REP.Renderer.addShake(10);
       if (game.effects) {
