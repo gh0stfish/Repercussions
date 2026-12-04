@@ -120,6 +120,7 @@
         result.completed = true;
         const st = REP.Storage.getStats();
         st.campaignsCompleted++;
+        if (!c.losses) st.flawlessCampaigns = (st.flawlessCampaigns || 0) + 1;
         REP.Storage.saveStats(st);
       }
       this.save(c);

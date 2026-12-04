@@ -543,11 +543,18 @@
             el('div', { class: 'keys', html: '<div>Double-tap <b>UP</b> to jump</div><div>Double-tap <b>LEFT</b>/<b>RIGHT</b> to dash</div><div>Light → Light → … chains combos; Light → Heavy on hit</div>' })
           ]),
           el('section', { class: 'panel' }, [
-            el('h3', { text: 'Data' }),
-            el('p', { class: 'lead dim', text: 'Progress is saved in this browser.' + (REP.Storage.available ? '' : ' (Storage is unavailable here — progress will not persist.)') }),
+            el('h3', { text: 'Floats ID' }),
+            el('p', { class: 'lead dim', text: window.Floats && window.Floats.user
+              ? `Signed in as ${window.Floats.displayName()}. Your campaign, champions and stats are saved to the cloud, and your achievements show in the Floats launcher.`
+              : 'Sign in with a Floats ID to save your progress to the cloud, play on any device and track achievements in the Floats launcher.' }),
+            el('div', { class: 'btn-row' }, [
+              el('button', { class: 'btn', text: window.Floats && window.Floats.user ? 'Floats account' : 'Sign in', onclick: () => { if (window.Floats) window.Floats.openAccount().then(() => this.render()); } })
+            ]),
+            el('h3', { text: 'Data', style: { marginTop: '14px' } }),
+            el('p', { class: 'lead dim', text: (window.Floats && window.Floats.user ? 'Progress is saved in this browser and in your Floats cloud save.' : 'Progress is saved in this browser.') + (REP.Storage.available ? '' : ' (Storage is unavailable here — progress will not persist.)') }),
             el('div', { class: 'btn-row' }, [
               el('button', { class: 'btn subtle', text: 'Reset settings', onclick: () => { REP.Storage.resetSettings(); this.render(); } }),
-              el('button', { class: 'btn subtle', text: 'Erase all progress', onclick: () => confirmBox('Erase everything?', 'This deletes your campaign, unlocked champions and weapons, and statistics.', 'Erase', () => { const s2 = REP.Storage.getSettings(); REP.Storage.wipeAll(); REP.Storage.saveSettings(s2); this.render(); }) })
+              el('button', { class: 'btn subtle', text: 'Erase all progress', onclick: () => confirmBox('Erase everything?', 'This deletes your campaign, unlocked champions and weapons, and statistics' + (window.Floats && window.Floats.user ? ', here and in your Floats cloud save. Achievements you have earned stay.' : '.'), 'Erase', () => { const s2 = REP.Storage.getSettings(); REP.Storage.wipeAll(); REP.Storage.saveSettings(s2); if (REP.Cloud) REP.Cloud.afterErase(); this.render(); }) })
             ]),
             el('details', { class: 'test-options' }, [
               el('summary', { text: 'Testing options' }),

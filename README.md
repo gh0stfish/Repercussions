@@ -81,11 +81,20 @@ Transformations zoom the camera in and leave him untouchable while they play.
 Aerial attacks pull the camera back. All boss sounds are synthesised, and no
 external assets are used.
 
+## Floats ID
+
+Sign in with a Floats ID from the button in the bottom-left corner of the menu (a popup also offers it) or from
+Settings. Signed in, your campaign, champions, weapons and record are saved to the cloud and merged with any
+other device, so nothing either side earned is lost. Eleven achievements pop up when you earn them and show,
+with how to get the rest, in the [Floats launcher](https://gh0stfish.github.io/FLOATS-ID/). Without a Floats ID
+(or offline) the game plays exactly as before, saving in this browser.
+
 ## Code layout
 
 | file | role |
 | --- | --- |
 | `js/utils.js`, `js/storage.js` | helpers, seeded RNG, localStorage saves |
+| `js/floats-sdk.js`, `js/floats.js` | Floats ID SDK (copy; canonical in FLOATS-ID) and Repercussion's cloud sync + achievements |
 | `js/audio.js` | synthesised SFX and arena music (Web Audio) |
 | `js/movesets.js`, `js/weapons.js` | attack data and the modular weapon system |
 | `js/characters.js` | starters, the 20 champions and Vharzun |

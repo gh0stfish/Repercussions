@@ -313,20 +313,37 @@
       const ov = document.getElementById('game-overlay');
       if (REP.Audio && REP.Audio.setPaused) REP.Audio.setPaused(true);
       const res = { playerWon, opts: this.opts, roundWins: this.roundWins.slice() };
+      if (playerWon) {
+        // Feeds the Flawless and Brutal Honesty achievements.
+        const st = REP.Storage.getStats();
+        if (this.roundWins[1] === 0) st.perfectWins = (st.perfectWins || 0) + 1;
+        if (this.opts.difficulty === 'brutal') st.brutalWins = (st.brutalWins || 0) + 1;
+        REP.Storage.saveStats(st);
+      }
       const extra = (this.opts.onEnd && this.opts.onEnd(res)) || {};
       const actions = [];
       if (extra.next) actions.push(el('button', { class: 'btn primary', text: extra.nextLabel || 'Continue', onclick: extra.next }));
       if (!extra.noRematch) actions.push(el('button', { class: 'btn' + (extra.next ? '' : ' primary'), text: extra.retryLabel || 'Rematch', onclick: () => { this.stop(); this.start(this.opts); } }));
       actions.push(el('button', { class: 'btn', text: extra.quitLabel || 'Quit', onclick: () => this.quit() }));
+      const winnerId = playerWon ? this.opts.p1 : this.opts.p2;
+      const winner = REP.Characters.get(winnerId);
+      const portrait = el('canvas', { class: 'result-portrait', 'aria-hidden': 'true' });
       const modal = el('div', { class: 'game-modal result ' + (playerWon ? 'win' : 'lose') }, [
+        el('div', { class: 'result-stamp', text: playerWon ? 'WIN' : 'K.O.' }),
         el('div', { class: 'modal-card' }, [
-          el('div', { class: 'result-kicker', text: playerWon ? 'VICTORY' : 'DEFEAT' }),
-          el('h3', { text: extra.title || (playerWon ? 'You prevail' : 'You have fallen') }),
-          extra.message ? el('p', { class: 'result-msg', html: extra.message }) : null,
-          el('div', { class: 'modal-actions' }, actions)
+          portrait,
+          el('div', { class: 'result-body' }, [
+            el('div', { class: 'result-kicker', text: playerWon ? 'VICTORY' : 'DEFEAT' }),
+            el('h3', { text: extra.title || (playerWon ? 'You prevail' : 'You have fallen') }),
+            el('div', { class: 'result-score', html: '<b>' + this.roundWins[0] + '</b><i>—</i><b>' + this.roundWins[1] + '</b><small>' + (winner && winner.name ? winner.name : '') + (playerWon && this.roundWins[1] === 0 ? ' · flawless' : '') + '</small>' }),
+            extra.message ? el('p', { class: 'result-msg', html: extra.message }) : null,
+            el('div', { class: 'modal-actions' }, actions)
+          ])
         ])
       ]);
       ov.append(modal);
+      // The winner strikes a victory pose beside the result.
+      requestAnimationFrame(() => { try { REP.Renderer.drawPortrait(portrait, winnerId, { pose: 'victory', time: 40 }); } catch (e) { portrait.remove(); } });
     }
   };
 
