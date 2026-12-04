@@ -39,7 +39,9 @@
       this.difficultyId = DIFFICULTY[opts.difficulty] ? opts.difficulty : 'normal';
       this.history = [];
       this.presses = [];          // [{action, ttl}]
-      this.out = { mx: 0, mz: 0, jump: false, dash: 0, block: false };
+      this.out = { mx: 0, mz: 0, crouch: false, jump: false, dash: 0, dodge: 0, block: false };
+      this.crouchUntil = 0;     // hold DOWN until this frame (ducking, low guard, low strikes)
+      this.antiAirUntil = 0;    // hold BACK for a rising strike
       this.plan = 'approach';
       this.planTime = 0;
       this.nextThink = 30;
@@ -64,6 +66,7 @@
       this.history.push({
         x: o.x, z: o.z, y: o.y, facing: o.facing, state: o.state, stateTime: o.stateTime,
         phase: o.phase, moveKind: o.move ? o.move.kind : null,
+        moveHigh: !!(o.move && o.move.high), moveLow: !!(o.move && o.move.low),
         reach: o.move ? o.move.hitbox.x1 * o.scale : 0,
         attackTag: atk ? this.oppSerial : -1,
         hp: o.hp, maxHp: o.maxHp
@@ -96,10 +99,11 @@
 
       const me = this.self, P = this.perceived();
       const out = this.out;
-      out.jump = false; out.dash = 0;
-      if (!P || me.dead) { out.mx = out.mz = 0; out.block = false; return; }
+      out.jump = false; out.dash = 0; out.dodge = 0;
+      if (!P || me.dead) { out.mx = out.mz = 0; out.block = false; out.crouch = false; return; }
 
-      const dx = P.x - me.x, adx = Math.abs(dx), dz = P.z - me.z, adz = Math.abs(dz);
+      // One combat lane: depth only differs while someone is dodging.
+      const dx = P.x - me.x, adx = Math.abs(dx), adz = Math.abs(P.z - me.z);
       const toward = Math.sign(dx) || me.facing;
       const W = me.moves;
       const lightReach = W.light[0].hitbox.x1 * me.scale;
@@ -130,8 +134,15 @@
           if (chance(this.diff.dodge * 2.5)) this.dodge(toward);
         } else if (r < this.diff.dodge) {
           this.dodge(toward);
+        } else if (P.moveHigh && chance(this.diff.dodge * 1.6)) {
+          // duck under a high strike and answer from the crouch
+          this.crouchUntil = this.frame + 22;
+          if (chance(this.diff.punish * 0.6)) this.press('light', 16);
+        } else if (P.moveLow && P.moveKind === 'heavy' && chance(this.diff.dodge * 1.5) && me.grounded) {
+          out.jump = true; // hop the reap
         } else if (r < this.diff.dodge + blockP) {
           this.blockUntil = this.frame + (P.moveKind === 'heavy' ? 34 : 20);
+          if (P.moveLow) this.crouchUntil = this.blockUntil; // guard low
           this.setPlan('guard', 20);
         } else if (chance(0.15 * this.pers.attack) && adx < lightReach) {
           // Mash a light to try to beat it (a gamble, often a mistake).
@@ -145,6 +156,13 @@
         this.attack(adx, lightReach, heavyReach, grabReach, true);
       }
 
+      // ---- anti-air: meet a jump-in with the rising strike ----
+      if (P.y > 22 && P.state !== 'knockdown' && adx < 110 && me.canAct && me.heavyCooldown <= 0 && this.antiAirSeen !== P.attackTag + ':' + Math.round(P.x / 50) && chance(this.diff.punish * 0.08)) {
+        this.antiAirSeen = P.attackTag + ':' + Math.round(P.x / 50);
+        this.antiAirUntil = this.frame + 6;
+        this.press('heavy', 6);
+      }
+
       // ---- planning ----
       if (--this.nextThink <= 0) this.decide(P, adx, adz, lightReach, heavyReach, grabReach, idealRange);
       this.planTime--;
@@ -152,36 +170,35 @@
       // ---- execute plan ----
       out.block = this.blockUntil > this.frame && me.stamina > 0;
       out.mx = 0; out.mz = 0;
+      out.crouch = this.crouchUntil > this.frame;
+      if (this.antiAirUntil > this.frame) { out.mx = -toward; out.crouch = false; return; }
       if (out.block) {
         // Stop guarding early if nothing is coming any more.
         if (!ATTACKING[P.state] && this.blockUntil - this.frame > 6 && chance(0.08)) this.blockUntil = this.frame;
         return;
       }
 
-      const alignZ = () => { if (adz > 8) out.mz = Math.sign(dz) * (adz > 25 ? 1 : 0.6); };
+      if (out.crouch) return; // ducking: stay put
       switch (this.plan) {
         case 'approach':
           if (adx > idealRange) out.mx = toward;
-          alignZ();
           if (adx <= idealRange && inDepth) this.planTime = Math.min(this.planTime, 2);
           break;
         case 'engage':
           // close the distance, then strike
-          alignZ();
           if (adx > lightReach * 0.85 || !inDepth) out.mx = toward;
           else { this.attack(adx, lightReach, heavyReach, grabReach, false); this.setPlan('hold', 14); }
           if (this.planTime <= 0) this.setPlan('hold', 10);
           break;
         case 'retreat':
           if (adx < idealRange * 1.8) out.mx = -toward;
-          if (me.x < REP.ARENA.minX + 40 || me.x > REP.ARENA.maxX - 40) out.mz = this.circleDir;
+          // cornered: slip out of the lane instead of backing into the wall
+          if ((me.x < REP.ARENA.minX + 40 || me.x > REP.ARENA.maxX - 40) && chance(0.04)) this.dodge(toward);
           break;
         case 'circle':
-          out.mz = this.circleDir;
-          if (me.z <= REP.ARENA.minZ + 4) this.circleDir = 1;
-          if (me.z >= REP.ARENA.maxZ - 4) this.circleDir = -1;
-          if (adx < idealRange * 0.8) out.mx = -toward * 0.6;
-          else if (adx > idealRange * 1.4) out.mx = toward * 0.6;
+          // footsies: step in and out at the edge of range, testing the guard
+          if (this.frame % 40 < 20) out.mx = adx > idealRange * 0.9 ? toward * 0.7 : 0;
+          else out.mx = adx < idealRange * 1.4 ? -toward * 0.7 : 0;
           break;
         case 'guard':
           if (this.planTime > 0 && chance(0.5)) out.block = me.stamina > 15;
@@ -212,10 +229,10 @@
     dodge(toward) {
       const me = this.self;
       if (me.stamina < 10 || !me.canAct) return;
-      if (chance(0.55)) {
-        // sidestep in depth
-        const dir = me.z < REP.ARENA.depth / 2 ? 1 : -1;
-        me.startSidestep(chance(0.8) ? dir : -dir);
+      if (chance(0.6) && me.dodgeCool <= 0) {
+        // front/back dodge, then often strike out of it
+        this.out.dodge = chance(0.5) ? 1 : -1;
+        if (chance(this.diff.punish * 0.7)) this.press(chance(0.75) ? 'light' : 'heavy', 34);
       } else {
         this.out.dash = -toward;
       }
@@ -233,6 +250,13 @@
       const heavyOk = me.heavyCooldown <= 0 && adx < heavyReach;
       if (heavyOk && (chance(0.22 * P.heavy) || (punish && adx > lightReach && chance(0.6)))) {
         this.press('heavy', 10);
+        return;
+      }
+      // a low string now and then (opens up a turtling guard)
+      if (adx < me.moves.low[0].hitbox.x1 * me.scale * 1.05 && chance(0.16 + (this.oppBlockFrames > 8 ? 0.25 : 0))) {
+        this.crouchUntil = this.frame + 26;
+        this.press('light', 10);
+        if (chance(D.confirm * 0.6)) this.press('heavy', 30);
         return;
       }
       if (adx < lightReach * (chance(D.mistake) ? 1.5 : 1.05)) {

@@ -67,6 +67,8 @@
 
     detect(att, def, i) {
       if (att.state !== 'attack' || att.phase !== 'active' || att.hitTargets.has(def.id)) return false;
+      // a crouch ducks under high strikes (not marked as hit: rising into it still connects)
+      if (att.move.high && def.crouched && def.grounded) return false;
       const hb = this.hitbox(att, HB[i]);
       if (!hb || !this.overlap(hb, this.hurtbox(def, HU[i]))) return false;
       att.hitTargets.add(def.id);  // one hit per target per swing
@@ -95,6 +97,11 @@
       const fromFront = dirToAtt === def.facing;
       let blocking = (def.state === 'block' || def.state === 'blockstun') && fromFront;
       // Vharzun's Absolute Guard: wards any blow from the front while he is in neutral
+      // a low attack slips under a standing guard: guard low (crouch + block) to stop it
+      if (blocking && move.low && !def.crouchBlock && def.grounded) {
+        blocking = false;
+        game.popText(def, 'LOW', '#c9a05e');
+      }
       if (!blocking && fromFront && def.bossCtl && def.bossCtl.absoluteGuard(att, move)) blocking = true;
       // contact point for effects
       const cx = clamp(def.x - dirToAtt * 8, Math.min(hb.x0, hb.x1), Math.max(hb.x0, hb.x1));
@@ -104,13 +111,14 @@
       // Parry: guard raised just before the blow lands (not a held guard).
       if (blocking && def.state === 'block' && def.stateTime <= (def.parryWindow || 0) && !move.guardBreak) {
         def.parryWindow = 0;
+        def.riposteT = 45; // the next strike within ¾ s is a riposte
         def.stamina = Math.min(def.maxStamina, def.stamina + 12);
         att.parried(move.kind === 'heavy');
         def.vx = -def.facing * 0.8;
         game.hitstop = Math.max(game.hitstop, 10);
         def.hitShake = 0;
         REP.Renderer.addShake(4);
-        if (fx) { fx.counterFlash(cx, cz, ch); fx.blockSpark(cx, cz, ch, att.facing); }
+        if (fx) fx.parry(cx, cz, ch, att.facing);
         game.popText(def, 'PARRY', '#7ad8ff');
         this.sfx('parry');
         att.moveHit = true;
@@ -139,8 +147,8 @@
         game.hitstop = Math.max(game.hitstop, move.kind === 'heavy' ? 6 : 3);
         def.hitShake = move.kind === 'heavy' ? 5 : 2;
         REP.Renderer.addShake(move.kind === 'heavy' ? 3 : 0);
-        if (fx) fx.blockSpark(cx, cz, ch, att.facing);
-        this.sfx('block');
+        if (fx) fx.blockSpark(cx, cz, ch, att.facing, move.kind === 'heavy');
+        this.sfx(move.kind === 'heavy' ? 'blockHeavy' : 'block');
         return;
       }
 
@@ -162,6 +170,15 @@
       const scaling = Math.max(0.45, 1 - def.comboTaken * 0.12);
       let mul = 1;
       if (counter) mul *= has(att, 'precision') ? 1.6 : 1.25;
+      // Combo routes: each pays off in its own way and is named once on screen.
+      let route = null;
+      const chained = game.combo && game.combo.by === att.side && game.combo.timer > 0 ? game.combo.hits : 0;
+      if (att.riposteT > 0) { route = 'RIPOSTE'; mul *= 1.3; att.riposteT = 0; }
+      else if (att.fromDodge) { const whiff = def.state === 'attack' && def.phase === 'recovery'; route = whiff ? 'DODGE PUNISH' : 'DODGE STRIKE'; mul *= whiff ? 1.35 : 1.1; }
+      else if (att.finisher && move.kind === 'heavy' && chained >= 2) { route = 'FINISHER'; mul *= 1.25; }
+      else if (move.antiAir && !def.grounded) { route = 'ANTI-AIR'; mul *= 1.2; }
+      else if (move.low && att.route === 'low' && move.kind === 'heavy') route = 'LOW CHAIN';
+      else if (att.route === 'mix' && chained >= 2 && move.comboIndex >= 1) route = 'HIGH-LOW';
       // Precision: landing with the last 20% of the blade is a clean hit.
       let clean = false;
       if (has(att, 'precision') && !counter) {
@@ -176,6 +193,7 @@
       if (has(att, 'lifesteal') || has(att, 'collector')) att.hp = Math.min(att.maxHp, att.hp + Math.round(dmg * 0.2));
       if (has(att, 'bleed') && (clean || counter || move.kind === 'heavy' || move.comboIndex >= 2)) def.bleed = 70;
       if (counter) game.popText(def, has(att, 'precision') ? 'PRECISION COUNTER' : 'COUNTER', '#e8c26a');
+      else if (route) game.popText(def, route, att.look.accent);
       else if (clean) game.popText(def, 'CLEAN', '#f2efe9');
       // Heavyweight: shrugs off knockback, recovers sooner from light hits.
       const heavyweight = has(def, 'heavyweight');
@@ -200,12 +218,16 @@
       def.hitShake = hs;
       // shake is reserved for strong blows; lights only nudge
       REP.Renderer.addShake(heavy ? move.shake : counter ? 3 : Math.min(1.5, move.shake));
+      const finisher = route === 'FINISHER';
+      if (finisher) { game.slowmo = Math.max(game.slowmo, 16); game.hitstop = Math.max(game.hitstop, hs + 4); }
       if (fx) {
+        const acc = att.look.accent;
         if (counter) fx.counterFlash(cx, cz, ch);
-        fx.impact(cx, cz, ch, att.facing, heavy || counter, att.look.accent);
-        if (move.shockwave) fx.shockwave(att.x + att.facing * 60 * att.scale, att.z, 1.3);
+        fx.impact(cx, cz, ch, att.facing, heavy || counter, acc, { low: !!move.low, finisher });
+        if (move.shockwave) fx.shockwave(att.x + att.facing * 60 * att.scale, att.z, 1.3, acc);
+        else if (heavy) fx.shockwave(cx, def.z, finisher ? 1 : 0.55, acc);
       }
-      this.sfx(move.kind === 'heavy' ? 'hitHeavy' : 'hit');
+      this.sfx(finisher ? 'finisher' : move.kind === 'heavy' ? 'hitHeavy' : move.unarmed ? 'hitBody' : 'hit');
     },
 
     kill(att, def, move, game) {

@@ -17,7 +17,7 @@
   const U = REP.U;
 
   const ROSTER_SIZE = 10;
-  const FIGHT_ARENAS = ['hall', 'rooftop', 'shrine'];
+  const FIGHT_ARENAS = ['hall', 'rooftop', 'shrine', 'pass', 'fortress'];
   const BOSS_ARENA = 'vault';
   const VERSION = 1;
 

@@ -1,6 +1,6 @@
 /* REPERCUSSION — ink character art.
  *
- * The procedural art layer that dresses the jointed stick figures. Every
+ * The procedural art layer that dresses the jointed fighter skeletons. Every
  * fighter keeps the same skeleton and animation (js/animations.js); this
  * module only decides how each bone, garment, head and accessory is inked.
  *
@@ -32,9 +32,18 @@
   const INK = '#0b0b0d';
   const BODY = '#141417';
   const BACK = '#0a0a0c';
-  const RIM = 'rgba(226,220,210,0.92)';
-  const RIM_BACK = 'rgba(200,194,184,0.42)';
-  const LINE = 'rgba(232,226,216,0.78)';
+  // A soft rim of light, not an outline: fighters read as solid dark shapes.
+  const RIM = 'rgba(214,206,196,0.58)';
+  const RIM_BACK = 'rgba(190,184,176,0.26)';
+  const LINE = 'rgba(214,208,198,0.42)';
+  const FLASH = '#c9c2ba', FLASH_BACK = '#9d968f'; // hit flash
+  /* Anatomy: limbs and garments are authored in "stick" widths; the
+   * silhouette pass gives them believable mass. */
+  const LIMB_K = 2.3;   // leg mass relative to the old brush width
+  const ARM_K = 2.65;   // arms (a touch heroic so they read at play size)
+  const WEAR_K = 1.5;   // garments over the legs and arms grow with them
+  const HAND_K = 1.2, FOOT_K = 1.45, NECK_K = 1.55;
+  const HEAD_K = 0.85;  // grounded proportions (no oversized heads)
   const SIL = { body: '#0d0d0f', back: '#0b0b0c', rim: 'rgba(70,70,78,0.9)', rimBack: 'rgba(60,60,66,0.5)', line: 'rgba(60,60,66,0.7)', cloth: '#0f0f11', cloth2: '#111113', metal: '#121214', metalHi: '#1a1a1d', accent: '#18181b', accent2: '#141416', eye: null, hair: '#0f0f11', skin: '#121214', glow: null };
 
   /* ------------------------------------------------------------------
@@ -213,7 +222,7 @@
   /* ------------------------------------------------------------------
    * Body
    * ------------------------------------------------------------------ */
-  const TORSO_K = 2.6; // torso widths are authored in body units, then widened
+  const TORSO_K = 2.85; // torso widths are authored in body units, then widened
   const TORSO_KEYS = ['waist', 'belly', 'chest', 'sh', 'wBack', 'bBack', 'cBack', 'sBack'];
   const DEF_BUILD = { head: 1, neck: 1, arm: 1, leg: 1, hand: 1, foot: 1, waist: 3.0, belly: 3.2, chest: 4.0, sh: 3.4, wBack: 3.0, bBack: 2.8, cBack: 3.6, sBack: 3.2 };
 
@@ -238,11 +247,48 @@
     torsoPath(0); ctx.fillStyle = fill; ctx.fill();
   }
 
+  /**
+   * Muscled limb: a smooth outline through shoulder/hip → elbow/knee → hand/
+   * ankle with anatomical bulges (quads and calves, deltoid and forearm).
+   * prof: [u, wPlus, wMinus] samples (u 0..1 on the upper segment, 1..2 on
+   * the lower; widths as fractions of W, "plus" is the back of a leg / the
+   * outside of an arm).
+   */
+  const LEG_PROF = [0, 0.5, 0.5, 0.45, 0.44, 0.56, 1, 0.31, 0.31, 1.3, 0.42, 0.29, 1.75, 0.25, 0.22, 2, 0.2, 0.2];
+  const ARM_PROF = [0, 0.5, 0.48, 0.42, 0.44, 0.42, 1, 0.3, 0.3, 1.3, 0.38, 0.36, 2, 0.23, 0.23];
+  const MP = new Float32Array(32);
+  function musclePath(ax, ay, bx, by, cx, cy, W, prof, grow) {
+    const ctx = A.ctx, n = prof.length / 3;
+    let m = 0;
+    for (let i = 0; i < n; i++) {
+      const u = prof[i * 3];
+      let x, y, dx, dy;
+      if (u <= 1) { x = ax + (bx - ax) * u; y = ay + (by - ay) * u; dx = bx - ax; dy = by - ay; }
+      else { x = bx + (cx - bx) * (u - 1); y = by + (cy - by) * (u - 1); dx = cx - bx; dy = cy - by; }
+      if (u === 1) { dx = cx - ax; dy = cy - ay; } // bisect at the joint
+      const l = Math.hypot(dx, dy) || 1;
+      MP[m++] = x; MP[m++] = y; MP[m++] = -dy / l; MP[m++] = dx / l;
+    }
+    P0();
+    for (let i = 0; i < n; i++) { const w = prof[i * 3 + 1] * W + grow; pt(MP[i * 4] + MP[i * 4 + 2] * w, MP[i * 4 + 1] + MP[i * 4 + 3] * w); }
+    for (let i = n - 1; i >= 0; i--) { const w = prof[i * 3 + 2] * W + grow; pt(MP[i * 4] - MP[i * 4 + 2] * w, MP[i * 4 + 1] - MP[i * 4 + 3] * w); }
+    polyPath(ctx, true);
+    // round caps and joint so the outline never pinches
+    dotPath(ctx, ax, ay, (prof[1] + prof[2]) * W + grow * 2);
+    dotPath(ctx, bx, by, 0.62 * W + grow * 2);
+    dotPath(ctx, cx, cy, (prof[(n - 1) * 3 + 1] + prof[(n - 1) * 3 + 2]) * W + grow * 2);
+  }
+  function muscle(fill, rim, ax, ay, bx, by, cx, cy, W, prof) {
+    const ctx = A.ctx;
+    if (rim) { musclePath(ax, ay, bx, by, cx, cy, W, prof, A.rw * 0.5); ctx.fillStyle = rim; ctx.fill(); }
+    musclePath(ax, ay, bx, by, cx, cy, W, prof, 0); ctx.fillStyle = fill; ctx.fill();
+  }
+
   /** Boot / foot wedge at the end of a shin, pointing along the toe. */
   function foot(kx, ky, fx, fy, fill, rim, len, h) {
     const s = A.s, dx = fx - kx, dy = fy - ky, l = Math.hypot(dx, dy) || 1;
     const ux = dy / l, uy = -dx / l; // toe direction (shin rotated 90°)
-    const L = (len || 7) * s * A.d.build.foot, H = (h || 3.2) * s;
+    const L = (len || 7) * s * A.d.build.foot * FOOT_K, H = (h || 3.2) * s * 1.3;
     P0();
     pt(fx - ux * 2.4 * s - dx / l * H * 0.6, fy - uy * 2.4 * s - dy / l * H * 0.6);
     pt(fx + ux * L * 0.55 - dx / l * H * 0.8, fy + uy * L * 0.55 - dy / l * H * 0.8);
@@ -260,11 +306,12 @@
     const s = A.s;
     const kx = front ? J.kFx : J.kBx, ky = front ? J.kFy : J.kBy, fx = front ? J.ftFx : J.ftBx, fy = front ? J.ftFy : J.ftBy;
     const ex = kx + (fx - kx) * len, ey = ky + (fy - ky) * len;
-    limb(fill, line, J.hipX, J.hipY, wTop * s, kx, ky, wKnee * s, ex, ey, wHem * s);
+    const k = s * WEAR_K;
+    limb(fill, line, J.hipX, J.hipY, wTop * k, kx, ky, wKnee * k, ex, ey, wHem * k);
   }
   /** A sleeve or bracer over an arm segment. from/to in 0..2 (0 shoulder, 1 elbow, 2 hand). */
   function armTube(front, a, b, wa, wb, fill, line) {
-    const s = A.s;
+    const s = A.s * WEAR_K;
     const ex = front ? J.eFx : J.eBx, ey = front ? J.eFy : J.eBy, hx = front ? J.hFx : J.hBx, hy = front ? J.hFy : J.hBy;
     const at = (u) => {
       if (u <= 1) { PX = J.shX + (ex - J.shX) * u; PY = J.shY + (ey - J.shY) * u; } else { PX = ex + (hx - ex) * (u - 1); PY = ey + (hy - ey) * (u - 1); }
@@ -406,7 +453,19 @@
   /** Fist / glove at a hand. */
   function hand(front, fill, rim, size) {
     const x = front ? J.hFx : J.hBx, y = front ? J.hFy : J.hBy;
-    disc(x, y, (size || 2.6) * A.s * A.d.build.hand, fill, rim, A.rw);
+    const ex = front ? J.eFx : J.eBx, ey = front ? J.eFy : J.eBy;
+    const r = (size || 2.6) * A.s * A.d.build.hand * HAND_K;
+    // a closed fist: longer along the forearm than across it, knuckles squared off
+    const dx = x - ex, dy = y - ey, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
+    const cx = x + ux * r * 0.25, cy = y + uy * r * 0.25, L = r * 1.12, W = r * 0.86;
+    P0();
+    pt(cx - ux * L * 0.9 + nx * W * 0.7, cy - uy * L * 0.9 + ny * W * 0.7); // wrist
+    pt(cx + ux * L * 0.55 + nx * W, cy + uy * L * 0.55 + ny * W);
+    pt(cx + ux * L + nx * W * 0.45, cy + uy * L + ny * W * 0.45); // knuckles
+    pt(cx + ux * L - nx * W * 0.55, cy + uy * L - ny * W * 0.55);
+    pt(cx + ux * L * 0.35 - nx * W, cy + uy * L * 0.35 - ny * W); // thumb
+    pt(cx - ux * L * 0.9 - nx * W * 0.7, cy - uy * L * 0.9 - ny * W * 0.7);
+    shape(fill, rim, A.rw, true);
   }
 
   /* ------------------------------------------------------------------
@@ -416,7 +475,7 @@
   let HR = 10;
   function headBegin(scale) {
     const ctx = A.ctx, f = A.f;
-    const r = J.headR * (scale || A.d.build.head);
+    const r = J.headR * (scale || A.d.build.head) * HEAD_K;
     HR = r;
     const tilt = (f.pose.lean + f.pose.head + (f.pose.rot || 0));
     ctx.save();
@@ -463,7 +522,9 @@
       if (!A.sil) stamp(RIM_COLORS, 1.9 * s);
       stamp(INK_COLORS, 1.05 * s);
     }
-    return REP.drawWeapon(ctx, wp, x, y, dx, dy, s, colors);
+    // blade steel and fittings keep their colours (edges must read in play)
+    toneOff = true;
+    try { return REP.drawWeapon(ctx, wp, x, y, dx, dy, s, colors); } finally { toneOff = false; }
   }
 
   /* ------------------------------------------------------------------
@@ -481,7 +542,8 @@
     p.metal = d.metal || '#4a4d55'; p.metalHi = d.metalHi || '#9aa0aa';
     p.accent = accent; p.accent2 = (f.altColors && d.alt2) || d.accent2 || accent;
     p.eye = d.eye || '#f2efe9'; p.hair = d.hair || p.body; p.skin = d.skin || p.body; p.glow = d.glow || accent;
-    if (f.flash > 0) { p.body = '#f4efe8'; p.back = '#d6cfc6'; p.cloth = '#e8e2da'; p.skin = p.body; p.hair = '#d6cfc6'; }
+    p.accentDeep = deepen(accent);
+    if (f.flash > 0) { p.body = FLASH; p.back = FLASH_BACK; p.cloth = FLASH; p.skin = FLASH; p.hair = FLASH_BACK; }
     return p;
   }
 
@@ -535,6 +597,81 @@
     return silProxy;
   }
 
+  /* Ink tone: every colour a design paints is pushed down to a deep charcoal
+   * that keeps a trace of its hue (cloth, leather, armour plates), so the
+   * fighter reads as one dark silhouette. Only the signature accent, eyes,
+   * glows, blade metal, rim light and white-ink detail stay bright. The
+   * context is wrapped (fill/stroke colours remapped, cached) for matches and
+   * portraits alike; locked silhouettes use the stricter SIL palette. */
+  function rgbOf(v) {
+    let r = 0, g = 0, b = 0, a = 1;
+    if (v[0] === '#') {
+      const h = v.length === 4 ? v[1] + v[1] + v[2] + v[2] + v[3] + v[3] : v.slice(1, 7);
+      r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16);
+    } else {
+      const m = v.match(/[\d.]+/g);
+      if (!m) return null;
+      r = +m[0]; g = +m[1]; b = +m[2]; if (m[3] !== undefined) a = +m[3];
+    }
+    return [r, g, b, a];
+  }
+  const toneMap = new Map();
+  function toneOf(v) {
+    let c = toneMap.get(v);
+    if (c) return c;
+    const q = rgbOf(v);
+    if (!q) { toneMap.set(v, v); return v; }
+    const [r, g, b, a] = q;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+    const l = (mx + mn) / 510;
+    // keep a little of the hue, compress the value into the ink range
+    const L = 0.045 + l * 0.15, k = mx > 0 ? L / Math.max(0.001, l) : 0;
+    const sat = 0.55;
+    const grey = (r + g + b) / 3;
+    const ch = (x) => Math.round(Math.min(255, Math.max(0, (grey + (x - grey) * sat) * k)));
+    c = `rgba(${ch(r)},${ch(g)},${ch(b)},${a})`;
+    toneMap.set(v, c);
+    return c;
+  }
+  /** A deep version of an accent for large garments (the bright accent stays for trims). */
+  const deepMap = new Map();
+  function deepen(v) {
+    if (typeof v !== 'string') return v;
+    let c = deepMap.get(v);
+    if (c) return c;
+    const q = rgbOf(v);
+    c = q ? `rgb(${Math.round(q[0] * 0.36 + 9)},${Math.round(q[1] * 0.36 + 9)},${Math.round(q[2] * 0.36 + 11)})` : v;
+    deepMap.set(v, c);
+    return c;
+  }
+  const KEEP = new Set([RIM, RIM_BACK, LINE, FLASH, FLASH_BACK, '#ffffff', '#fff', '#f2efe9', '#e8c26a', '#ff2a44', '#d0142c', '#8fe3ff']);
+  const keepNow = new Set();
+  let toneProxy = null, toneTarget = null, toneOff = false;
+  const toneBound = new Map();
+  function toneCtx(ctx) {
+    if (toneTarget === ctx) return toneProxy;
+    toneTarget = ctx; toneBound.clear();
+    toneProxy = new Proxy(ctx, {
+      get(t, k) {
+        const v = Reflect.get(t, k, t);
+        if (typeof v !== 'function') return v;
+        let fn = toneBound.get(k);
+        if (!fn) { fn = v.bind(t); toneBound.set(k, fn); }
+        return fn;
+      },
+      set(t, k, v) {
+        if (!toneOff && (k === 'fillStyle' || k === 'strokeStyle') && typeof v === 'string' && !KEEP.has(v) && !keepNow.has(v)) v = toneOf(v);
+        return Reflect.set(t, k, v, t);
+      }
+    });
+    return toneProxy;
+  }
+  function keepColours(P, C, L) {
+    keepNow.clear();
+    for (const v of [P.accent, P.accent2, P.accentDeep, P.glow, P.eye, L.trail, L.accent]) if (v) keepNow.add(v);
+
+  }
+
   function draw(ctx, f, R) {
     if (f.silhouette) ctx = silCtx(ctx);
     const j = f.joints, fc = f.facing;
@@ -550,7 +687,7 @@
     const s = f.scale;
     A.ctx = ctx; A.f = f; A.s = s; A.d = d; A.t = f.time || 0; A.sil = !!f.silhouette; A.flat = !!(R && R.flat);
     A.stat = !!f.portrait;
-    A.rw = 2.3 * s * (d.rimW || 1);
+    A.rw = 1.7 * s * (d.rimW || 1);
     A.vx = (f.vx || 0) * fc; A.vy = f.vy || 0;
     const now = (typeof performance !== 'undefined' ? performance.now() : 0);
     A.dt = f._artLast ? clamp((now - f._artLast) / 16.667, 0, 2.5) : 1;
@@ -582,6 +719,11 @@
       C = f._colors;
     }
     C.facing = 1; C.ext = f.extend || 0; C.time = f.time;
+    if (!A.sil) {
+      keepColours(P, C, L);
+      if (d.keep) for (const v of d.keep) keepNow.add(v);
+      ctx = A.ctx = toneCtx(ctx);
+    }
 
     const b = d.build;
     const lw = 4.3 * s;
@@ -594,9 +736,9 @@
     A.legK = 1; A.armK = 1;
     if (d.adjust) d.adjust(A, f);
     const legW = lw * b.leg * A.legK, armW = lw * 0.92 * b.arm * A.armK;
-    limb(P.back, P.rimBack, J.hipX, J.hipY, legW * 1.15, J.kBx, J.kBy, legW * 0.95, J.ftBx, J.ftBy, legW * 0.72);
+    muscle(P.back, P.rimBack, J.hipX, J.hipY, J.kBx, J.kBy, J.ftBx, J.ftBy, legW * LIMB_K, LEG_PROF);
     if (d.legB) d.legB(A, P); else foot(J.kBx, J.kBy, J.ftBx, J.ftBy, P.back, P.rimBack);
-    limb(P.back, P.rimBack, J.shX, J.shY, armW, J.eBx, J.eBy, armW * 0.85, J.hBx, J.hBy, armW * 0.7);
+    muscle(P.back, P.rimBack, J.shX, J.shY, J.eBx, J.eBy, J.hBx, J.hBy, armW * ARM_K, ARM_PROF);
     if (d.armB) d.armB(A, P);
     if (wpn.grip === 'dual') {
       if (f.spectral > 0) glowOn(ctx, f, s);
@@ -606,14 +748,14 @@
     if (d.handB) d.handB(A, P); else if (wpn.grip !== 'two') hand(false, P.back, P.rimBack);
 
     // ---- front leg, torso, garments ----
-    limb(P.body, P.rim, J.hipX, J.hipY, legW * 1.15, J.kFx, J.kFy, legW * 0.95, J.ftFx, J.ftFy, legW * 0.72);
+    muscle(P.body, P.rim, J.hipX, J.hipY, J.kFx, J.kFy, J.ftFx, J.ftFy, legW * LIMB_K, LEG_PROF);
     if (d.legF) d.legF(A, P); else foot(J.kFx, J.kFy, J.ftFx, J.ftFy, P.body, P.rim);
     if (d.lowerBack) d.lowerBack(A, P);
     torso(P.body, P.rim);
     if (d.lower) d.lower(A, P);
     if (d.torso) d.torso(A, P);
     // neck
-    limb(P.skin, null, J.shX, J.shY, 2.6 * s * b.neck, J.neckX, J.neckY, 2.4 * s * b.neck);
+    limb(P.skin, null, J.shX, J.shY, 2.6 * s * b.neck * NECK_K, J.neckX, J.neckY, 2.4 * s * b.neck * NECK_K);
 
     // ---- head ----
     if (d.head) d.head(A, P); else { headBegin(); hdisc(P.body); eye(0.45, -0.1, 'slit', P.eye); headEnd(); }
@@ -624,8 +766,8 @@
     if (f.spectral > 0) ctx.restore();
     f.tipX = tip.x * fc; f.tipY = tip.y;
     const big = f.monsterArm || 0;
-    const aw = armW * (1 + big * 2.1);
-    limb(f.armColor && !A.sil ? f.armColor : P.body, P.rim, J.shX, J.shY, aw * 1.05, J.eFx, J.eFy, aw * 0.9, J.hFx, J.hFy, aw * (0.72 + big * 0.25));
+    const aw = armW * (1 + big * 1.25);
+    muscle(f.armColor && !A.sil ? f.armColor : P.body, P.rim, J.shX, J.shY, J.eFx, J.eFy, J.hFx, J.hFy, aw * ARM_K, ARM_PROF);
     if (d.armF) d.armF(A, P);
     if (d.handF) d.handF(A, P); else if (wpn.draw !== 'fist') hand(true, P.body, P.rim);
     if (d.front) d.front(A, P);
@@ -1104,7 +1246,7 @@
     lower(A, P) {
       legTube(false, 8.2, 7, 6, 0.3, P.cloth, P.rimBack);
       legTube(true, 8.2, 7, 6, 0.3, P.cloth, P.rim);
-      skirt({ top: 0.08, len: 0.32, flare: 2, fill: P.accent, line: P.rim });
+      skirt({ top: 0.08, len: 0.32, flare: 2, fill: P.accentDeep, line: P.rim });
     },
     torso(A, P) {
       const s = A.s;
@@ -1319,7 +1461,7 @@
     cloth: '#1c2416', metal: '#2f3a28', metalHi: '#8fd16a', eye: '#d6ff9e', alt: '#d9573a',
     behind(A, P) { pauldron(false, 8, P.metal, P.rimBack, 3, null); },
     lower(A, P) {
-      skirt({ top: 0.1, len: 0.72, flare: 3, fill: P.accent, line: P.rim, tatter: 2.5 });
+      skirt({ top: 0.1, len: 0.72, flare: 3, fill: P.accentDeep, line: P.rim, tatter: 2.5 });
       belt('#14140f', 5.5, P.rim, P.metalHi);
     },
     torso(A, P) {
@@ -1383,7 +1525,7 @@
     lower(A, P) { skirt({ top: 0.12, len: 0.42, flare: 2, fill: '#0e0c0c', line: P.rim }); },
     torso(A, P) {
       const s = A.s;
-      torsoPlate(P.accent, P.rim, 0.1, 1.02, 1.06);
+      torsoPlate(P.accentDeep, P.rim, 0.1, 1.02, 1.06);
       // gold frogging across the chest
       for (let i = 0; i < 3; i++) { sp(0.45 + i * 0.15, 3.2 * s); const x = PX, y = PY; sp(0.45 + i * 0.15, -0.5 * s); stroke(P.cloth2, 1 * s, x, y, PX, PY); }
       belt('#0e0c0c', 2.6, P.rim, P.cloth2);
@@ -1408,7 +1550,7 @@
       ctx.restore();
       headEnd();
     },
-    armF(A, P) { armTube(true, 0.05, 1.8, 5.2, 5.4, P.accent, P.rim); },
+    armF(A, P) { armTube(true, 0.05, 1.8, 5.2, 5.4, P.accentDeep, P.rim); },
     front(A, P) { epaulette(P); }
   };
   function boot(front, col, P) {
@@ -1706,7 +1848,7 @@
     build: { head: 1.02, arm: 1.12, leg: 1.12, foot: 1.15, waist: 3.4, belly: 3.6, chest: 4.6, sh: 4.0, wBack: 3.4, bBack: 3.4, cBack: 4.2, sBack: 4.0 },
     body: '#2a2c31', backCol: '#1a1b1f', cloth: '#d9d7d2', cloth2: '#3c4a62', metal: '#b9bcc2', metalHi: '#ffffff', eye: '#9fd3ff', alt: '#c9a14a',
     behind(A, P) {
-      const c = cape('cp', { len: 50, w0: 13, w1: 22, fill: P.accent, line: P.rim, jag: 4, n: 6, stiff: 0.07 });
+      const c = cape('cp', { len: 50, w0: 13, w1: 22, fill: P.accentDeep, line: P.rim, lining: P.accent, jag: 4, n: 6, stiff: 0.07 });
       // smouldering hem
       const n = 6, x = c[(n - 1) * 2], y = c[(n - 1) * 2 + 1], s = A.s;
       A.ctx.fillStyle = '#ff7a2a';

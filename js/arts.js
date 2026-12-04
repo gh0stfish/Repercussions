@@ -262,6 +262,49 @@
   };
 
   /* ------------------------------------------------------------------
+   * Universal stance moves (every fighter, any weapon). The crouch and the
+   * back-step rising strike give each fighter a low route and an anti-air,
+   * scaled by their weapon's reach, speed and damage.
+   *   low     crouch + LIGHT: a quick low strike (chains into itself, into
+   *           the low sweep, or back up into the standing string)
+   *   sweep   crouch + HEAVY: a wide low reap that takes the legs (knockdown)
+   *   rising  back + HEAVY: a rising strike that meets jumpers in the air
+   * Lows must be jumped (or blocked); the crouch ducks high strikes.
+   * ------------------------------------------------------------------ */
+  const CROUCH = { hy: -29, lean: 0.3, fFx: 19, fBx: -21, head: 0.08 };
+  const C = (p) => Object.assign({}, CROUCH, p);
+  const STANCE = {
+    low: { name: 'Low Strike', low: true, crouch: true, startup: 5, active: 3, recovery: 11, damage: 34, knockback: 2.2, stun: 15,
+      blockstun: 9, guardDamage: 9, hitbox: { x0: 6, x1: 58, y0: 0, y1: 44, depth: 20 },
+      ready: C({}), endPose: C({}),
+      keys: [
+        { ph: 'startup', u: 0.55, p: C({ hFx: 2, hFy: 16, w: -0.7, lean: 0.18, hx: -3 }) },
+        { ph: 'active', u: 0, ease: 'out', p: C({ hFx: 33, hFy: 30, w: 0.5, lean: 0.52, hx: 6, fFx: 24 }) },
+        { ph: 'active', u: 1, p: C({ hFx: 35, hFy: 31, w: 0.6, lean: 0.55, hx: 7, fFx: 24 }) },
+        { ph: 'recovery', u: 0.5, p: C({ hFx: 20, hFy: 22, w: 0.15, lean: 0.38, hx: 3 }) }
+      ] },
+    sweep: { name: 'Low Reap', low: true, crouch: true, startup: 11, active: 4, recovery: 21, damage: 92, knockback: 4, lift: 3.5,
+      knockdown: true, stun: 26, blockstun: 16, guardDamage: 30, cooldown: 26, hitstop: 9, shake: 6,
+      hitbox: { x0: -4, x1: 76, y0: 0, y1: 30, depth: 24 },
+      ready: C({}), endPose: C({}),
+      keys: [
+        { ph: 'startup', u: 0.5, p: C({ hFx: -12, hFy: 22, w: 2.5, lean: 0.12, hx: -6, fBx: -26 }) },
+        { ph: 'active', u: 0, ease: 'out', p: C({ hy: -24, hFx: 36, hFy: 36, w: 0.3, lean: 0.66, hx: 8, fFx: 26, fBx: -34 }) },
+        { ph: 'active', u: 1, p: C({ hy: -24, hFx: 34, hFy: 38, w: -0.2, lean: 0.66, hx: 8, fFx: 26, fBx: -34 }) },
+        { ph: 'recovery', u: 0.45, p: C({ hFx: 24, hFy: 26, w: -0.6, lean: 0.45, hx: 4 }) }
+      ] },
+    rising: { name: 'Rising Strike', antiAir: true, startup: 8, active: 5, recovery: 20, damage: 88, knockback: 4, lift: 7.5,
+      knockdown: true, stun: 24, blockstun: 14, guardDamage: 24, cooldown: 24, hitstop: 9, shake: 6,
+      hitbox: { x0: -6, x1: 54, y0: 70, y1: 178, depth: 22 },
+      keys: [
+        { ph: 'startup', u: 0.55, p: { hy: -32, lean: 0.25, hFx: 8, hFy: 30, w: 2.2, fFx: 16, fBx: -20, head: 0.1 } },
+        { ph: 'active', u: 0, ease: 'out', p: { hy: -54, lean: -0.18, hFx: 16, hFy: -42, w: -1.35, hx: 4, fFx: 14, fBx: -12, fBy: -6, head: -0.25 } },
+        { ph: 'active', u: 1, p: { hy: -55, lean: -0.2, hFx: 12, hFy: -44, w: -1.6, hx: 4, fFx: 14, fBx: -12, fBy: -6, head: -0.25 } },
+        { ph: 'recovery', u: 0.5, p: { hy: -48, lean: -0.05, hFx: 14, hFy: -12, w: -1.0 } }
+      ] }
+  };
+
+  /* ------------------------------------------------------------------
    * Compile a fighter's moves: weapon moves + the art's string.
    * ------------------------------------------------------------------ */
   const cache = new Map();
@@ -280,6 +323,27 @@
 
     of(charId) { return ARTS[CHAR_ART[charId]] || ARTS.iaido; },
 
+    /** The crouch and rising moves for a weapon (shared by every fighter and the boss). */
+    stanceMoves(wp, dmg) {
+      const k = dmg || 1;
+      const mk = (raw, kind, extra) => {
+        const m = REP.compileMove(Object.assign({}, raw, extra), wp, kind);
+        m.damage = Math.round(m.damage * k);
+        return m;
+      };
+      return {
+        low: [0, 1].map((i) => Object.assign(mk(STANCE.low, 'light', { name: i ? 'Low Strike II' : 'Low Strike' }), { comboIndex: i })),
+        sweep: mk(STANCE.sweep, 'heavy'),
+        rising: mk(STANCE.rising, 'heavy')
+      };
+    },
+
+    /** High strikes (everything that starts above the waist) pass over a crouch. */
+    markHeights(moves) {
+      for (const m of [...moves.light, moves.heavy, moves.rising]) if (m) m.high = m.hitbox.y0 >= 50;
+      return moves;
+    },
+
     /** { light[], heavy, air } for a character (weapon moves + art string). */
     movesFor(def, wp) {
       const key = def.id + '|' + wp.id;
@@ -297,7 +361,8 @@
       while (wp.specials.includes('flurry') && light.length < 4) light.push(Object.assign({}, wm.light[light.length % wm.light.length], { comboIndex: light.length }));
       const air = art.air ? technique(art.air.slice(2), wp, def) : wm.air;
       air.air = true;
-      const moves = { light, heavy: wm.heavy, air };
+      const moves = Object.assign({ light, heavy: wm.heavy, air }, Arts.stanceMoves(wp));
+      Arts.markHeights(moves);
       cache.set(key, moves);
       return moves;
     }

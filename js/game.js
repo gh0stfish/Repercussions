@@ -6,7 +6,7 @@
 
   const STEP = 1000 / 60;
   const ROUND_TIME = 99;
-  const IDLE_INTENT = { mx: 0, mz: 0, jump: false, dash: 0, block: false };
+  const IDLE_INTENT = { mx: 0, mz: 0, crouch: false, jump: false, dash: 0, dodge: 0, block: false };
 
   /** Input source that never does anything (intro, round end, training dummy). */
   const NO_FIGHTERS = [];
@@ -37,7 +37,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden && this.running && this.phase === 'fight') this.pause(true);
       });
-      if (document.fonts && document.fonts.load) document.fonts.load('40px "Anton"').catch(() => {});
+      if (document.fonts && document.fonts.load) { document.fonts.load('40px "Anton"').catch(() => {}); document.fonts.load('700 40px "Cinzel"').catch(() => {}); }
     },
 
     /**
@@ -65,6 +65,7 @@
       this.paused = false;
       this.last = performance.now();
       this.acc = 0;
+      this._musicForm = -1;
       if (REP.Audio && REP.Audio.startMusic) REP.Audio.startMusic(this.opts.arena);
       const loop = (now) => {
         if (!this.running) return;
@@ -147,7 +148,7 @@
       const c = this.combo;
       if (c.by === att.side && c.timer > 0) { c.hits++; c.dmg += dmg; } else { c.by = att.side; c.hits = 1; c.dmg = dmg; }
       c.timer = 70;
-      if (c.hits >= 2) this.popText(def, `${c.hits} HITS`, c.hits >= 4 ? '#ff2a44' : '#f2efe9', c.hits >= 4);
+      // the running count lives in the HUD; no per-hit popups over the fighters
     },
 
     onKO(att, def) {
@@ -224,6 +225,26 @@
       this.effects.update(this.fighters);
       REP.Renderer.updateCamera(this.fighters);
       REP.Renderer.updateAmbient();
+      if (this.frame % 30 === 0) this.updateMusic();
+    },
+
+    /** Drive the score's intensity from the state of the fight. */
+    updateMusic() {
+      const A = REP.Audio;
+      if (!A || !A.setIntensity) return;
+      if (this.phase !== 'fight') { A.setIntensity(this.phase === 'intro' ? 1 : 0); return; }
+      const [a, b] = this.fighters;
+      const low = Math.min(a.hp / a.maxHp, b.hp / b.maxHp);
+      let lv = 1;
+      if (low < 0.65 || this.round > 1) lv = 2;
+      const decider = this.roundWins[0] === this.roundsToWin - 1 && this.roundWins[1] === this.roundsToWin - 1;
+      if (low < 0.3 || decider) lv = 3;
+      if (this.boss) {
+        const form = this.boss.form || 0;
+        if (A.setBossForm && this._musicForm !== form) { this._musicForm = form; A.setBossForm(form); }
+        lv = Math.max(lv, Math.min(3, 2 + form));
+      }
+      A.setIntensity(lv);
     },
 
     endRound(reason) {
@@ -289,7 +310,8 @@
       if (!on) { this.last = performance.now(); return; }
       REP.Input.releaseAll();
       const keys = REP.Input.usingTouch ? '' :
-        '<p class="pause-keys"><b>WASD</b> move · <b>Space</b> jump · double-tap <b>A</b>/<b>D</b> dash<br><b>J</b> light · <b>K</b> heavy · <b>L</b> block · <b>I</b> grab · <b>H</b> hitboxes</p>';
+        '<p class="pause-keys"><b>A</b>/<b>D</b> move · <b>W</b>/<b>Space</b> jump · <b>S</b> crouch · double-tap <b>A</b>/<b>D</b> dash<br><b>Q</b> dodge back · <b>E</b> dodge front · <b>J</b> light · <b>K</b> heavy · <b>L</b> block · <b>I</b> grab · <b>H</b> hitboxes</p>' +
+        '<p class="pause-keys pause-routes"><b>S+J</b> low strike · <b>S+K</b> low reap · <b>back+K</b> rising strike · <b>S+L</b> low guard · string <b>J J J</b> then <b>K</b> on hit = finisher · strike out of a dodge = dodge strike · strike after a parry = riposte</p>';
       const modal = el('div', { class: 'game-modal' }, [
         el('div', { class: 'modal-card' }, [
           el('h3', { text: 'Paused' }),
