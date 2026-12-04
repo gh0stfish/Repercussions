@@ -421,6 +421,9 @@ input.code{letter-spacing:.35em;text-align:center;font:700 24px ui-monospace,Men
     /* --- nudge: "Sign in to your Floats account" ------------------ */
     showNudge() {
       if (user || this.nudgeEl || this.modal) return;
+      // Only over screens that show the corner button; otherwise wait until one does.
+      if (!this.cornerOn) { this.pendingNudge = true; return; }
+      this.pendingNudge = false;
       if (store.sget('floats.nudge.dismissed.' + cfg.game) || store.get('floats.nudge.never.' + cfg.game, false)) return;
       const n = document.createElement('div');
       n.className = 'nudge ' + this.side();
@@ -694,7 +697,7 @@ input.code{letter-spacing:.35em;text-align:center;font:700 24px ui-monospace,Men
         await setUser(data.session && data.session.user);
       }).catch((e) => console.warn('[Floats]', e.message)).finally(() => {
         readyResolve();
-        if (cfg.prompt && !user) setTimeout(() => { if (UI.cornerOn) UI.showNudge(); }, typeof cfg.prompt === 'number' ? cfg.prompt : 1400);
+        if (cfg.prompt && !user) setTimeout(() => { UI.showNudge(); }, typeof cfg.prompt === 'number' ? cfg.prompt : 1400);
       });
     };
     if (document.body) boot(); else document.addEventListener('DOMContentLoaded', boot, { once: true });
@@ -715,7 +718,12 @@ input.code{letter-spacing:.35em;text-align:center;font:700 24px ui-monospace,Men
     openAccount,
     ask,
     signOut,
-    showCorner(on) { UI.cornerOn = !!on && !!cfg.corner; if (!on) UI.hideNudge(); UI.refresh(); },
+    showCorner(on) {
+      UI.cornerOn = !!on && !!cfg.corner;
+      if (!on) { if (UI.nudgeEl) UI.pendingNudge = true; UI.hideNudge(); }
+      UI.refresh();
+      if (UI.cornerOn && UI.pendingNudge) UI.showNudge();
+    },
     nudge() { UI.showNudge(); },
     setStatus(text) { cfg.status = text; UI.refresh(); },
     toast,

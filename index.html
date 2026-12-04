@@ -19,8 +19,11 @@
     <!-- ============ MAIN MENU ============ -->
     <section class="screen active" id="screen-menu" data-screen="menu">
       <div class="menu-bg">
+        <div class="menu-moon"></div>
         <div class="halftone"></div>
         <div class="menu-slash"></div>
+        <canvas id="menu-hero" aria-hidden="true"></canvas>
+        <div class="menu-scan"></div>
         <canvas id="menu-canvas" aria-hidden="true"></canvas>
       </div>
       <div class="menu-layout">
@@ -29,6 +32,7 @@
           <h1 class="logo-title" data-text="REPERCUSSION">REPERCUSSION</h1>
           <div class="logo-cut"></div>
           <div class="logo-sub">A Stick Figure Fighting Game</div>
+          <div class="menu-record" id="menu-record" aria-live="polite"></div>
         </header>
         <nav class="menu-nav">
           <button class="menu-btn" data-nav="campaign"><span class="mb-num">01</span><span class="mb-label">Campaign</span></button>

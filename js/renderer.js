@@ -397,7 +397,41 @@
           ctx.restore();
         }
       }
+      this.drawCombos(ctx, game, W, top);
       ctx.restore();
+    },
+
+    /** "5 HITS" under the attacker's bar while a combo is landing, then a short fade. */
+    drawCombos(ctx, game, W, top) {
+      const c = this._combo || (this._combo = [{ n: 0, at: -999, popAt: -999 }, { n: 0, at: -999, popAt: -999 }]);
+      const frame = game.frame || 0;
+      for (let s = 0; s < 2; s++) {
+        const victim = game.fighters[1 - s];
+        const n = victim ? victim.comboTaken || 0 : 0;
+        const k = c[s];
+        if (frame < k.at) { k.n = 0; k.at = k.popAt = -999; } // a new match restarted the clock
+        if (n >= 2) { if (n !== k.n) k.popAt = frame; k.n = n; k.at = frame; }
+        const age = frame - k.at;
+        if (k.n < 2 || age > 70) continue;
+        const alpha = age < 40 ? 1 : 1 - (age - 40) / 30;
+        const pop = 1 + 0.45 * Math.max(0, 1 - (frame - k.popAt) / 8);
+        const x = s === 0 ? 34 : W - 34, y = top + 98;
+        ctx.save();
+        ctx.globalAlpha = clamp(alpha, 0, 1);
+        ctx.translate(x, y); ctx.rotate(-0.08); ctx.scale(pop, pop);
+        ctx.textAlign = s === 0 ? 'left' : 'right'; ctx.textBaseline = 'alphabetic';
+        ctx.lineJoin = 'round';
+        ctx.font = `46px ${FONT}`;
+        const num = String(k.n);
+        ctx.lineWidth = 7; ctx.strokeStyle = '#0a0a0b'; ctx.strokeText(num, 0, 0);
+        ctx.fillStyle = k.n >= 5 ? '#ffd166' : '#ff2a44'; ctx.fillText(num, 0, 0);
+        const nw = ctx.measureText(num).width;
+        ctx.font = `20px ${FONT}`;
+        const hx = s === 0 ? nw + 6 : -nw - 6;
+        ctx.lineWidth = 5; ctx.strokeText('HITS', hx, -4);
+        ctx.fillStyle = '#f2efe9'; ctx.fillText('HITS', hx, -4);
+        ctx.restore();
+      }
     },
 
     drawBar(ctx, x, y, w, h, f, right) {
@@ -422,6 +456,15 @@
       g.addColorStop(0, hp < 0.25 ? '#ff5468' : '#ff2a44'); g.addColorStop(1, '#8a0a1c');
       ctx.fillStyle = g; shape(hp, y, h); ctx.fill();
       ctx.strokeStyle = '#f2efe9'; ctx.lineWidth = 1.5; shape(1, y, h); ctx.stroke();
+      // danger: the frame throbs red when a fighter is nearly out
+      if (hp > 0 && hp < 0.25) {
+        const pulse = 0.5 + 0.5 * Math.sin(performance.now() / 140);
+        ctx.save();
+        ctx.shadowColor = '#ff2a44'; ctx.shadowBlur = 8 + 10 * pulse;
+        ctx.strokeStyle = `rgba(255,42,68,${0.45 + 0.55 * pulse})`; ctx.lineWidth = 2.5;
+        shape(1, y - 1, h + 2); ctx.stroke();
+        ctx.restore();
+      }
       // stamina
       const st = clamp(f.stamina / f.maxStamina, 0, 1);
       ctx.fillStyle = 'rgba(10,10,11,0.85)'; shape(1, y + h + 4, 5); ctx.fill();
@@ -446,6 +489,25 @@
       ctx.setTransform(k, 0, 0, k, 0, 0);
       ctx.globalAlpha = Math.min(inT * 1.5, outT);
       ctx.translate(W / 2, H * 0.42);
+      // cinematic band behind ROUND / TIME calls: slides open from the centre
+      if (!a.burst) {
+        const open = REP.U.easeOutCubic ? REP.U.easeOutCubic(clamp(t / 9, 0, 1)) : clamp(t / 9, 0, 1);
+        const bw = W * 1.6 * open, bh = (a.size || 92) * (a.sub ? 1.5 : 1.1);
+        ctx.save();
+        ctx.rotate(-0.06);
+        ctx.fillStyle = 'rgba(10,10,11,0.86)';
+        ctx.fillRect(-bw / 2, -bh / 2, bw, bh + (a.sub ? 14 : 0));
+        ctx.fillStyle = '#d0142c';
+        ctx.fillRect(-bw / 2, -bh / 2 - 5, bw, 5);
+        ctx.fillRect(-bw / 2, bh / 2 + (a.sub ? 14 : 0), bw, 5);
+        // speed streaks
+        ctx.fillStyle = 'rgba(242,239,233,0.08)';
+        for (let i = 0; i < 6; i++) {
+          const yy = -bh / 2 + ((i * 37 + t * 9) % bh);
+          ctx.fillRect(-bw / 2 + ((i * 211 + t * 30) % bw), yy, 120 + i * 30, 2);
+        }
+        ctx.restore();
+      }
       // comic burst
       if (a.burst) {
         ctx.save();

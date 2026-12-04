@@ -29,9 +29,10 @@
       document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.dataset.screen === name));
       this.current = name;
       document.body.classList.toggle('in-game', name === 'game');
-      // The Floats ID button lives in the bottom corner of the menus, never over a fight.
-      if (window.Floats) window.Floats.showCorner(name !== 'game');
-      if (name === 'menu') MenuFx.start(); else MenuFx.stop();
+      // The Floats ID button sits in the bottom corner of the main menu and settings only,
+      // never over fighter pickers or a fight.
+      if (window.Floats) window.Floats.showCorner(name === 'menu' || name === 'settings');
+      if (name === 'menu') { MenuFx.start(); MenuHero.pick(); renderRecord(); } else MenuFx.stop();
       if (name === 'game') REP.Game.start(opts);
       else if (REP.Screens && REP.Screens[name]) REP.Screens[name].enter(opts);
     }
@@ -78,6 +79,7 @@
     stop() { this.on = false; cancelAnimationFrame(this.raf); },
     draw() {
       const { ctx, canvas } = this;
+      MenuHero.draw();
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       for (let i = 0; i < this.parts.length; i++) {
         const p = this.parts[i];
@@ -90,6 +92,44 @@
       ctx.globalAlpha = 1;
     }
   };
+
+  /* A champion from the player's collection looms in silhouette against the blood moon. */
+  const MenuHero = {
+    canvas: null, id: 'duelist', t: 0, last: 0,
+    pick() {
+      this.canvas = this.canvas || document.getElementById('menu-hero');
+      const C = REP.Characters;
+      const ids = C.playableIds().filter((id) => id !== 'warden');
+      const champs = ids.filter((id) => C.CHAMPIONS[id] || id === C.bossId);
+      const pool = champs.length ? champs : ids;
+      this.id = pool[Math.floor(Math.random() * pool.length)] || 'duelist';
+      this.t = 0;
+    },
+    draw() {
+      if (!this.canvas || !REP.Renderer || !REP.Renderer.drawPortrait) return;
+      const now = performance.now();
+      if (now - this.last < 33) return; // 30 fps is plenty for a slow idle sway
+      this.last = now;
+      this.t += 1;
+      try { REP.Renderer.drawPortrait(this.canvas, this.id, { silhouette: true, time: this.t * 2, flip: true }); } catch (e) { this.canvas = null; }
+    }
+  };
+
+  /** One line of progress under the logo: champions, wins, the run in progress. */
+  function renderRecord() {
+    const el = document.getElementById('menu-record');
+    if (!el || !REP.Storage) return;
+    const C = REP.Characters, st = REP.Storage.getStats();
+    const owned = REP.Storage.getUnlocks().characters.filter((id) => C.CHAMPIONS[id]).length;
+    const camp = REP.Campaign && REP.Campaign.get();
+    const parts = [
+      '<span><b>' + owned + '</b>/' + C.championIds.length + ' champions</span>',
+      '<span><b>' + (st.wins || 0) + '</b> wins</span>'
+    ];
+    if (camp && !camp.completed) parts.push('<span class="hot">Run in progress · fight <b>' + Math.min(camp.index + 1, 11) + '</b>/11</span>');
+    else if (st.campaignsCompleted) parts.push('<span><b>' + st.campaignsCompleted + '</b>× Collector defeated</span>');
+    el.innerHTML = parts.join('<i></i>');
+  }
 
   function boot() {
     document.querySelectorAll('[data-nav]').forEach((b) => {
@@ -109,6 +149,8 @@
     REP.Input.init();
     REP.Game.init();
     MenuFx.init();
+    MenuHero.pick();
+    renderRecord();
     MenuFx.start();
     if (REP.FloatsBoot) REP.FloatsBoot();
   }
