@@ -99,6 +99,42 @@
       tipOut.x = cx + dx * r; tipOut.y = cy + dy * r; return tipOut;
     },
 
+    /** Wrapped bare knuckles (no weapon): a cloth-bound fist. */
+    wraps(ctx, wp, x, y, dx, dy, s, c) {
+      const r = 4.6 * s, cx = x + dx * 1.5 * s, cy = y + dy * 1.5 * s;
+      ctx.fillStyle = c.handle; ctx.strokeStyle = '#050505'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = c.accent; ctx.lineWidth = 1.4 * s;
+      const nx = -dy, ny = dx;
+      ctx.beginPath(); ctx.moveTo(cx - dx * r * 0.2 - nx * r, cy - dy * r * 0.2 - ny * r); ctx.lineTo(cx - dx * r * 0.2 + nx * r, cy - dy * r * 0.2 + ny * r); ctx.stroke();
+      tipOut.x = cx + dx * r; tipOut.y = cy + dy * r; return tipOut;
+    },
+
+    /** Sai: a blunt steel prong with two curled side tines. */
+    sai(ctx, wp, x, y, dx, dy, s, c) {
+      const L = wp.length * s, nx = -dy, ny = dx;
+      line(ctx, x - dx * 5 * s, y - dy * 5 * s, x + dx * 2 * s, y + dy * 2 * s, 3.5 * s, c.handle);
+      const gx = x + dx * 3 * s, gy = y + dy * 3 * s;
+      ctx.strokeStyle = c.metalDark; ctx.lineWidth = 2 * s; ctx.beginPath();
+      ctx.moveTo(gx + dx * 7 * s + nx * 6 * s, gy + dy * 7 * s + ny * 6 * s); ctx.lineTo(gx + nx * 4 * s, gy + ny * 4 * s);
+      ctx.lineTo(gx - nx * 4 * s, gy - ny * 4 * s); ctx.lineTo(gx + dx * 7 * s - nx * 6 * s, gy + dy * 7 * s - ny * 6 * s); ctx.stroke();
+      const tx = gx + dx * L, ty = gy + dy * L;
+      line(ctx, gx, gy, tx, ty, 2.2 * s, c.metal);
+      tipOut.x = tx; tipOut.y = ty; return tipOut;
+    },
+
+    /** Trident: a long haft and three barbed prongs. */
+    trident(ctx, wp, x, y, dx, dy, s, c) {
+      const L = wp.length * s, nx = -dy, ny = dx;
+      Draw._haft(ctx, x, y, dx, dy, 24 * s, L, s, c, 3.6);
+      const bx = x + dx * L, by = y + dy * L;
+      ctx.strokeStyle = c.metal; ctx.lineWidth = 2.4 * s; ctx.beginPath();
+      ctx.moveTo(bx - nx * 6 * s, by - ny * 6 * s); ctx.lineTo(bx + nx * 6 * s, by + ny * 6 * s);
+      for (const k of [-6, 0, 6]) { ctx.moveTo(bx + nx * k * s, by + ny * k * s); ctx.lineTo(bx + dx * (k ? 12 : 17) * s + nx * k * s, by + dy * (k ? 12 : 17) * s + ny * k * s); }
+      ctx.stroke();
+      tipOut.x = bx + dx * 17 * s; tipOut.y = by + dy * 17 * s; return tipOut;
+    },
+
     /** Tonfa: a side-handled baton along the forearm. */
     tonfa(ctx, wp, x, y, dx, dy, s, c) {
       const L = wp.length * s;
@@ -639,6 +675,50 @@
       stats: { range: 1.05, speed: 1.05, damage: 0.95, knockback: 1 },
       trail: { color: '#bfc6cf' }, specials: ['reach', 'bleed'],
       desc: 'A sickle on a weighted chain: one end to catch, one end to cut.'
+    },
+    /* Forged at the Blacksmith (Story mode) for custom fighters. */
+    bare_hands: {
+      id: 'bare_hands', name: 'Wrapped Fists', moveset: 'fist', draw: 'wraps', grip: 'dual', length: 8,
+      stats: { range: 0.92, speed: 1.12, damage: 0.85, knockback: 0.95 },
+      trail: { color: '#f2efe9', style: 'smear' }, specials: ['swift'],
+      desc: 'Cloth, tape and grit. Everyone starts here.'
+    },
+    nodachi: {
+      id: 'nodachi', name: 'Nodachi', moveset: 'katana', draw: 'blade', grip: 'two', gripSep: 12,
+      length: 78, handle: 20, curve: 4, width: 3.4, guard: 4,
+      stats: { range: 1.06, speed: 0.98, damage: 1.06, knockback: 1 },
+      trail: { style: 'arc', color: '#ff2a44', width: 0.9 }, specials: ['precision', 'reach'],
+      desc: 'A field sword taller than its owner, drawn from over the shoulder.'
+    },
+    jian: {
+      id: 'jian', name: 'Jian', moveset: 'rapier', draw: 'blade', grip: 'one', length: 56, handle: 11, curve: 0, width: 2.4, guard: 5,
+      stats: { range: 1, speed: 1.14, damage: 0.96, knockback: 0.9 },
+      trail: { color: '#e8c26a' }, specials: ['swift', 'precision'],
+      desc: 'The gentleman of weapons: a straight, double-edged scholar\'s sword.'
+    },
+    dao: {
+      id: 'dao', name: 'Broad Dao', moveset: 'axe', draw: 'cleaver', grip: 'one', length: 44,
+      stats: { range: 0.96, speed: 1.05, damage: 1.08, knockback: 1.05 },
+      trail: { color: '#ff2a44' }, specials: ['bleed'],
+      desc: 'A heavy saber with a broad, curved belly. The general of weapons.'
+    },
+    war_club: {
+      id: 'war_club', name: 'War Club', moveset: 'hammer', draw: 'mace', grip: 'two', gripSep: 12, length: 52, headR: 8,
+      stats: { range: 0.95, speed: 1, damage: 1.06, knockback: 1.2 },
+      trail: { color: '#cfd6dd', style: 'smear' }, specials: ['crusher'],
+      desc: 'Studded hardwood. Simple, honest and very loud.'
+    },
+    sai: {
+      id: 'sai', name: 'Iron Sai', moveset: 'dual', draw: 'sai', grip: 'dual', length: 22,
+      stats: { range: 1, speed: 1.14, damage: 0.92, knockback: 0.95 },
+      trail: { color: '#f2efe9' }, specials: ['flurry', 'swift'],
+      desc: 'Blunt prongs that catch blades and break wrists.'
+    },
+    trident: {
+      id: 'trident', name: 'Trident', moveset: 'spear', draw: 'trident', grip: 'two', gripSep: 20, length: 70,
+      stats: { range: 1.06, speed: 0.98, damage: 1.02, knockback: 1.05 },
+      trail: { color: '#7ad8ff' }, specials: ['reach', 'bleed'],
+      desc: 'A fisherman\'s spear with three barbed points.'
     },
     reliquary: {
       id: 'reliquary', name: 'The Reliquary', moveset: 'scythe', draw: 'scythe', grip: 'two', gripSep: 22, length: 78, bladeLen: 54, glow: true,

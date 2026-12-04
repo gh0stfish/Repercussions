@@ -675,7 +675,7 @@
   function draw(ctx, f, R) {
     if (f.silhouette) ctx = silCtx(ctx);
     const j = f.joints, fc = f.facing;
-    let d = DESIGNS[f.charId] || DESIGNS.duelist;
+    let d = (f.def && f.def.custom && f.def.spec) ? customDesign(f.def.spec) : (DESIGNS[f.charId] || DESIGNS.duelist);
     if (f.charId === 'vharzun' && f.isBoss) d = DESIGNS.vharzun_boss;
     if (!d.build._full) d.build = Object.assign({}, DEF_BUILD, d.build, { _full: true });
     // un-mirror the joints into frame space
@@ -2311,5 +2311,129 @@
     return p;
   };
 
-  REP.InkArt = { draw, DESIGNS };
+  /* ---------------- CUSTOM FIGHTERS ----------------
+   * Built from the creator's choices: body type sets the proportions, and
+   * each equipment slot adds its own layer (hair or helm, top, legs, back,
+   * shoulders, arms). Designs are cached per spec. */
+  const CUSTOM_BUILD = {
+    s: { head: 0.97, arm: 0.84, leg: 0.86, hand: 0.9, foot: 0.9, waist: 2.3, belly: 2.3, chest: 3.0, sh: 2.7, wBack: 2.3, bBack: 2.1, cBack: 2.7, sBack: 2.5 },
+    m: { head: 1.0, arm: 0.95, leg: 0.95, waist: 2.8, belly: 2.9, chest: 3.8, sh: 3.3, wBack: 2.8, bBack: 2.6, cBack: 3.3, sBack: 3.0 },
+    l: { head: 1.04, arm: 1.25, leg: 1.2, hand: 1.25, foot: 1.2, waist: 4.4, belly: 5.0, chest: 6.0, sh: 5.0, wBack: 4.2, bBack: 4.4, cBack: 5.2, sBack: 4.8 }
+  };
+  const customCache = new Map();
+  function customDesign(spec) {
+    const key = [spec.body, spec.head, spec.torso, spec.lower, spec.back, spec.shoulders, spec.arms, spec.cloth, spec.accent].join('|');
+    let d = customCache.get(key);
+    if (d) return d;
+    const cl = spec.cloth || '#1d1d21';
+    d = {
+      build: Object.assign({}, CUSTOM_BUILD[spec.body] || CUSTOM_BUILD.m),
+      cloth: cl, cloth2: '#3a3a40', metal: '#3a3d45', metalHi: '#9aa0aa', hair: '#141216', eye: '#ffffff', alt: '#e8e2d8',
+      behind(A, P) {
+        const s = A.s;
+        if (spec.head === 'long') strand('hair', J.headX - 5 * s, J.headY - 2 * s, 5, 26, -0.6, 1, 4.2, 1.8, P.hair, P.rim, { sway: 0.2, sf: 3 });
+        if (spec.head === 'bandana') strand('band', J.headX - 7 * s, J.headY - 3 * s, 4, 14, -1, 0.4, 2.2, 1.2, P.accent, P.rim, { sway: 0.35, sf: 5 });
+        if (spec.shoulders !== 'none') pauldron(false, spec.body === 'l' ? 7 : 5.8, P.metal, P.rimBack, spec.shoulders === 'spiked' ? 2 : 0, null);
+        if (spec.back === 'cape') cape('cp', { len: 34, w0: 10, w1: 16, fill: P.cloth, line: P.rim, jag: 0, lining: P.accent, n: 6 });
+        if (spec.back === 'cloak') cape('cp', { len: 46, w0: 12, w1: 22, fill: '#16151a', line: P.rim, jag: 4, n: 6, stiff: 0.07 });
+        if (spec.back === 'scarf') scarf('sc', P.accent, 40, 4, P.rim);
+      },
+      armB(A, P) {
+        if (spec.arms === 'bracers') armTube(false, 1.3, 1.95, 4.6, 4.2, P.metal, P.rimBack);
+      },
+      lower(A, P) {
+        const L = spec.lower;
+        if (L !== 'longrobe') {
+          legTube(false, 6.5, 6.6, 7.6, L === 'hakama' ? 0.85 : 0.75, P.cloth, P.rimBack);
+          legTube(true, 6.5, 6.6, 7.6, L === 'hakama' ? 0.85 : 0.75, P.cloth, P.rim);
+        }
+        if (L === 'greaves') { armorShin(false, P); armorShin(true, P); }
+        if (L === 'hakama') skirt({ top: 0.1, len: 0.6, flare: 2, fill: P.cloth, line: P.rim });
+        if (L === 'kilt') skirt({ top: 0.1, len: 0.62, flare: 3, fill: P.accentDeep, line: P.rim, fold: P.line });
+        if (L === 'longrobe') skirt({ top: 0.12, len: 1.6, flare: 5, back: 3, fill: P.cloth, line: P.rim, fold: P.line });
+        if (L === 'tassets') skirt({ top: 0.12, len: 0.72, flare: 3.5, fill: P.metal, line: P.rim, fold: P.metalHi });
+      },
+      torso(A, P) {
+        const s = A.s, T = spec.torso;
+        if (T === 'vest') torsoPlate('#3a2618', P.rim, 0.25, 0.98, 0.85);
+        if (T === 'robe') torsoPlate(P.cloth, P.rim, 0.1, 1.0, 1.02);
+        if (T === 'lamellar' || T === 'plate') torsoPlate(P.metal, P.rim, 0.12, 0.98, 0.95);
+        if (T === 'lamellar') {
+          for (let i = 0; i < 4; i++) { sp(0.3 + i * 0.16, A.B.waist * 0.9 * s); const x = PX, y = PY; sp(0.3 + i * 0.16, -A.B.wBack * 0.9 * s); stroke(P.metalHi, 0.9 * s, x, y, PX, PY); }
+        }
+        if (T === 'plate') { sp(0.45, 0); const x = PX, y = PY; sp(0.88, 0); stroke(P.metalHi, 1.3 * s, x, y, PX, PY); }
+        if (T === 'gi' || T === 'robe') { sp(0.95, 1.8 * s); const x1 = PX, y1 = PY; sp(0.3, -1.2 * s); stroke(P.line, 1.2 * s, x1, y1, PX, PY); }
+        if (T === 'bare') { for (let i = 0; i < 2; i++) { sp(0.62 + i * 0.14, 0.6 * s); const x = PX, y = PY; sp(0.58 + i * 0.14, -2 * s); stroke(P.line, 0.8 * s, x, y, PX, PY); } }
+        belt(T === 'plate' || T === 'lamellar' ? '#0e0f12' : P.accent, 3.2, P.rim, T === 'plate' ? P.metalHi : null);
+        if (spec.back === 'sash') { sp(0.1, -(A.B.wBack + 0.5) * s); strand('sash', PX, PY, 4, 16, -0.5, 1, 3, 1.6, P.accent, P.rim, { sway: 0.3, sf: 4 }); }
+        if (spec.back === 'scarf') scarfWrap(P.accent, P.rim);
+        if (T === 'fur') {
+          P0();
+          for (let i = 0; i < 9; i++) {
+            const u = i / 8, a = -Math.PI * 0.9 + u * Math.PI * 1.2, r = (i % 2 ? 7 : 9.5) * s;
+            pt(J.neckX + Math.cos(a) * r - 1 * s, J.neckY + 3 * s + Math.sin(a) * r * 0.55 + (i % 2 ? 0 : 2.5 * s));
+          }
+          shape('#3a2f24', P.rim, A.rw, false);
+        }
+      },
+      head(A, P) {
+        const H = spec.head;
+        headBegin();
+        if (H === 'hood') {
+          P0(); pt(0.95, 0.75); pt(1.1, -0.55); pt(0.55, -1.35); pt(-0.5, -1.45); pt(-1.35, -0.75); pt(-1.9, 0.3); pt(-1.2, 0.6); pt(-0.6, 1.25);
+          hshape(P.cloth, P.rim, true);
+          disc(0.3, -0.05, 0.62, '#060506', null);
+          eye(0.5, -0.1, 'slit', P.eye, 0.9);
+          headEnd(); return;
+        }
+        if (H === 'greathelm') {
+          P0(); pt(-1.05, 1.05); pt(-1.1, -0.5); pt(-0.75, -1.15); pt(0.35, -1.25); pt(1.05, -0.75); pt(1.12, 0.3); pt(1.0, 1.1);
+          hshape(P.metal, P.rim, true);
+          A.ctx.fillStyle = '#05070b'; A.ctx.fillRect(0.12, -0.45, 1.0, 0.85);
+          eye(0.6, -0.12, 'visor', P.eye, 1.1);
+          A.ctx.fillStyle = P.metal;
+          for (let i = 0; i < 3; i++) A.ctx.fillRect(0.28 + i * 0.28, -0.45, 0.09, 0.85);
+          headEnd(); return;
+        }
+        // hair behind the face
+        if (H === 'crop' || H === 'circlet' || H === 'mask') { P0(); pt(0.7, -0.75); pt(0.2, -1.12); pt(-0.5, -1.1); pt(-1.08, -0.55); pt(-1.12, 0.25); pt(-0.6, 0.4); hshape(P.hair, P.rim, true); }
+        if (H === 'topknot') { P0(); pt(0.55, -0.8); pt(0.1, -1.05); pt(-0.4, -1.1); pt(-1.05, -0.7); pt(-1.15, 0.2); pt(-0.6, 0.5); hshape(P.hair, P.rim, true); }
+        if (H === 'long') { P0(); pt(0.6, -0.8); pt(0.1, -1.12); pt(-0.6, -1.1); pt(-1.15, -0.5); pt(-1.25, 0.9); pt(-0.6, 0.8); hshape(P.hair, P.rim, true); }
+        hdisc(P.body, (H === 'crop' || H === 'topknot' || H === 'long' || H === 'circlet') ? null : undefined);
+        if (H === 'topknot') { disc(-0.55, -1.08, 0.3, P.hair, P.rim, U()); stroke(P.accent, 0.16, -0.55, -0.85, -0.9, -0.8, -1.2, -0.5); }
+        if (H === 'bandana') { P0(); pt(1.02, -0.35); pt(0.75, -0.95); pt(-0.2, -1.12); pt(-1.0, -0.7); pt(-1.05, -0.2); hshape(P.accent, P.rim, true); }
+        if (H === 'circlet') { stroke(P.metalHi, 0.16, -1.0, -0.5, 0.1, -0.68, 0.98, -0.42); disc(0.55, -0.62, 0.12, P.accent, null); }
+        if (H === 'straw') {
+          P0(); pt(-2.0, -0.5); pt(-0.2, -1.75); pt(1.8, -0.45); pt(1.2, -0.38); pt(-0.2, -0.62); pt(-1.4, -0.4);
+          hshape('#3a2e1c', P.rim, false);
+          stroke('#6a5432', 0.08, -1.2, -0.75, -0.2, -1.4, 1.1, -0.7);
+        }
+        if (H === 'kabuto') {
+          P0(); pt(-1.1, 0.3); pt(-1.15, -0.45); pt(-0.7, -1.12); pt(0.45, -1.18); pt(1.08, -0.6); pt(1.05, -0.25); pt(-0.1, -0.3); pt(-0.2, 0.5);
+          hshape(P.metal, P.rim, false);
+          P0(); pt(0.05, -1.05); pt(-0.25, -1.9); pt(-0.05, -1.95); pt(0.35, -1.25); pt(0.75, -2.0); pt(0.95, -1.9); pt(0.6, -1.0);
+          hshape(P.accent, P.rim, false);
+        }
+        if (H === 'mask') {
+          P0(); pt(1.05, -0.5); pt(1.12, 0.35); pt(0.8, 0.9); pt(0.15, 0.95); pt(0.05, -0.55);
+          hshape('#7a0c18', P.rim, true);
+          P0(); pt(0.35, -0.6); pt(0.25, -1.25); pt(0.6, -0.7); hshape('#e8dcc0', P.rim, false);
+          A.ctx.fillStyle = '#f2efe9'; A.ctx.fillRect(0.45, 0.45, 0.5, 0.1);
+        }
+        eye(0.48, -0.08, H === 'greathelm' ? 'visor' : H === 'mask' ? 'angry' : 'slit', P.eye, 1);
+        headEnd();
+      },
+      armF(A, P) {
+        if (spec.arms === 'bracers') armTube(true, 1.3, 1.95, 4.6, 4.2, P.metal, P.rim);
+        else if (spec.arms === 'wraps') wraps(true, P.line, 3, 0.45, 0.85);
+      },
+      front(A, P) {
+        if (spec.shoulders !== 'none') pauldron(true, spec.body === 'l' ? 7.4 : 6.2, P.metal, P.rim, spec.shoulders === 'spiked' ? 2 : 0, P.metalHi);
+      }
+    };
+    customCache.set(key, d);
+    return d;
+  }
+
+  REP.InkArt = { draw, DESIGNS, customDesign };
 })();

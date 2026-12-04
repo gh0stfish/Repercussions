@@ -53,7 +53,8 @@
 
   function snapshot() {
     const S = REP.Storage, meta = readMeta();
-    return { v: 1, unlocks: S.getUnlocks(), stats: S.getStats(), campaign: S.getCampaign(), campaignAt: meta.campaignAt || 0 };
+    return { v: 1, unlocks: S.getUnlocks(), stats: S.getStats(), campaign: S.getCampaign(), campaignAt: meta.campaignAt || 0,
+      profile: REP.Profile ? REP.Profile.get() : null, profileAt: meta.profileAt || 0 };
   }
 
   /** Combine two saves without losing anything either side earned. */
@@ -64,7 +65,11 @@
     const stats = Object.assign({}, a.stats);
     Object.keys(b.stats || {}).forEach((k) => { stats[k] = Math.max(Number(stats[k]) || 0, Number(b.stats[k]) || 0); });
     const newer = (a.campaignAt || 0) >= (b.campaignAt || 0) ? a : b;
+    // coins, gear, custom fighters and Story progress travel as one record: the newer one wins
+    const newerP = (a.profileAt || 0) >= (b.profileAt || 0) ? a : b;
     return {
+      profile: newerP.profile || a.profile || b.profile || null,
+      profileAt: newerP.profileAt || 0,
       v: 1,
       unlocks: { characters: union(a.unlocks && a.unlocks.characters, b.unlocks && b.unlocks.characters), weapons: union(a.unlocks && a.unlocks.weapons, b.unlocks && b.unlocks.weapons) },
       stats,
@@ -80,7 +85,8 @@
       S.saveUnlocks(data.unlocks || { characters: [], weapons: [] });
       S.saveStats(Object.assign({}, data.stats || {}));
       if (data.campaign) S.saveCampaign(data.campaign); else S.clearCampaign();
-      const meta = readMeta(); meta.campaignAt = data.campaignAt || 0; writeMeta(meta);
+      if (data.profile && REP.Profile) { try { localStorage.setItem(REP.Profile.KEY, JSON.stringify(data.profile)); } catch (e) { /* ignore */ } REP.Profile.reload(); }
+      const meta = readMeta(); meta.campaignAt = data.campaignAt || 0; meta.profileAt = data.profileAt || 0; writeMeta(meta);
     } finally { Cloud.applying = false; }
   }
 
@@ -114,6 +120,7 @@
       const meta = readMeta();
       meta.localAt = Date.now();
       if (key === REP.Storage.KEYS.campaign) meta.campaignAt = meta.localAt;
+      if (REP.Profile && key === REP.Profile.KEY) meta.profileAt = meta.localAt;
       writeMeta(meta);
       Achievements.check();
       if (window.Floats && window.Floats.user) {

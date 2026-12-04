@@ -90,7 +90,12 @@
       this.facing = side === 0 ? 1 : -1;
 
       const st = this.def.stats;
-      this.maxHp = Math.round(1000 * (opts.hpMul || 1) * (0.9 + (st.defense || 3) * 0.035));
+      this.maxHp = Math.round(1000 * (opts.hpMul || 1) * (this.def.hpMul || 1) * (0.9 + (st.defense || 3) * 0.035));
+      // custom fighters (and Story mode boosts) scale damage, speed and stamina use
+      this.dmgMul = (this.def.dmgMul || 1) * (opts.dmgMul || 1);
+      this.speedMul = this.def.speedMul || 1;
+      this.staMul = this.def.staMul || 1;
+      this.throwMul = (this.def.throwMul || 1) * this.dmgMul;
       this.hp = this.maxHp;
       this.hpGhost = this.hp;
       this.maxStamina = 100; this.stamina = this.maxStamina;
@@ -108,6 +113,9 @@
       this.heavyCooldown = 0;
       this.grabCooldown = 0;
       this.comboTaken = 0;         // consecutive hits received
+      this.spamHeat = {};          // recent uses per move (anti-spam), cools over ~2s
+      this.spamP = 0;              // penalty level of the current attack (0 = none)
+      this.spamRec = 0;            // extra recovery frames from that penalty
       this.flash = 0;
       this.dead = false;
       this.victim = null;
@@ -123,7 +131,8 @@
 
       // Martial art: stance, footwork, idle rhythm, dash style and the
       // light string (weapon strikes woven with kicks, knees, sweeps...).
-      this.art = REP.Arts.of(this.charId);
+      this.artId = REP.Arts.idOf(this.def);
+      this.art = REP.Arts.of(this.def);
       this.moves = REP.Arts.movesFor(this.def, this.weapon);
       this.gait = REP.Arts.GAITS[this.art.gait] || REP.Arts.GAITS.walk;
       this.guard = Pose.make(this.weapon.guard_pose);
@@ -318,6 +327,7 @@
 
       // ---- actions (priority: grab > heavy > light); crouch and back change them ----
       if (this.grounded) {
+        if (crouchHeld && REP.Chi && REP.Chi.ready(this) && src.consume('grab')) { REP.Chi.cast(REP.Game, this, opp); return; }
         if (this.grabCooldown <= 0 && !crouchHeld && src.consume('grab')) { this.startGrab(); return; }
         if (this.heavyCooldown <= 0 && src.consume('heavy')) {
           this.startAttack(crouchHeld ? this.moves.sweep : backHeld ? this.moves.rising : this.moves.heavy, 0);
@@ -375,7 +385,30 @@
     }
 
     /* ------------------------------------------------------------ */
+    /**
+     * Anti-spam: repeating one attack in quick succession becomes predictable.
+     * Each use adds heat (a chained follow-up adds half); heat cools over ~2s.
+     * Past the free uses (two, or one for long-range pokes) each extra use
+     * deals less damage, costs more stamina and recovers slower.
+     */
+    spamCheck(move, comboIndex) {
+      const key = move.name || (move.kind + comboIndex);
+      const heat = (this.spamHeat[key] || 0) + (comboIndex > 0 ? 0.5 : 1);
+      this.spamHeat[key] = heat;
+      const long = move.hitbox && move.hitbox.x1 > 80 && !move.unarmed;
+      const free = long ? 1 : 2;
+      const p = Math.max(0, Math.min(4, Math.round(heat) - free));
+      const was = this.spamP;
+      this.spamP = p;
+      this.spamRec = p * (long ? 5 : 4);
+      if (p > 0) {
+        this.stamina = Math.max(0, this.stamina - (move.staminaCost || 6) * 0.6 * p);
+        if (was === 0 && REP.Game && REP.Game.running && REP.Game.popText) { REP.Game.popText(this, 'PREDICTABLE', '#9aa3ad'); if (REP.Game.track) REP.Game.track(this.side, 'spam'); }
+      }
+    }
+
     startAttack(move, comboIndex, opt) {
+      this.spamCheck(move, comboIndex);
       this.attackSerial = (this.attackSerial || 0) + 1;
       this.move = move;
       this.comboIndex = comboIndex;
@@ -389,7 +422,7 @@
       this.queued = null; this.queuedT = 0;
       // carry a little momentum into the swing (a step-in), it decays quickly
       if (this.grounded) this.vx *= 0.5;
-      this.stamina = Math.max(0, this.stamina - (move.staminaCost || 0));
+      this.stamina = Math.max(0, this.stamina - (move.staminaCost || 0) * this.staMul);
       this.staminaDelay = 24;
       if (move.kind === 'heavy') this.heavyCooldown = move.cooldown || 0;
       this.sfx(move.kind === 'heavy' ? 'heavyWindup' : null);
@@ -413,7 +446,7 @@
       this.dashFrames = long ? 22 : MOVE.dashFrames;
       this.dashV = this.walkSpeed * (2.6 + (this.def.stats.mobility || 3) * 0.16) * (long ? 0.85 : this.dashStyle === 'slide' ? 1.08 : 1);
       this.vx = dir * this.dashV * 0.75;
-      this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8));
+      this.stamina = Math.max(0, this.stamina - (this.swift ? 4 : 8) * this.staMul);
       this.staminaDelay = 30;
       this.sfx('dash');
     }
@@ -428,7 +461,7 @@
       this.setState('dodge');
       this.dodgeDir = dir > 0 ? 1 : -1;
       this.vx *= 0.25;
-      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost));
+      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost) * this.staMul);
       this.staminaDelay = 30;
       this.dodgeCool = DODGE.frames + DODGE.cooldown;
       this.sfx('dodge');
@@ -509,6 +542,7 @@
       if (this.heavyCooldown > 0) this.heavyCooldown--;
       if (this.grabCooldown > 0) this.grabCooldown--;
       if (this.dodgeCool > 0) this.dodgeCool--;
+      for (const k in this.spamHeat) { const h = this.spamHeat[k] - 1 / 120; if (h <= 0) delete this.spamHeat[k]; else this.spamHeat[k] = h; }
       if (this.riposteT > 0) this.riposteT--;
       if (this.guardBroken > 0) this.guardBroken--;
       if (this.staminaDelay > 0) this.staminaDelay--;
@@ -595,7 +629,7 @@
             this.setState('idle');
             // a connected aerial lands clean, so a ground string can follow
             this.landLag = this.moveHit ? 0 : 6; this.landT = MOVE.landDip;
-          } else if (t >= total) {
+          } else if (t >= total + this.spamRec) {
             this.move = null;
             const q = this.queued;
             if (this.grounded) {
@@ -660,21 +694,24 @@
           if (t > GRAB.startup + GRAB.active + GRAB.recovery) this.setState('idle');
           break;
         case 'throw': {
+          // each fighter's own throw (REP.Throws): hold the victim along its path,
+          // deal its hits on their frames, release on the last
+          const th = this.throwDef || REP.Throws.for(this);
           const v = this.victim;
           if (v) {
-            const k = t / GRAB.throwFrames;
-            // carry the victim along an arc over the head and slam them forward
-            let ox, oy;
-            if (k < 0.45) { const e = easeInOutSine(k / 0.45); ox = 30 - 24 * e; oy = 10 + 80 * e; }
-            else { const e = easeOutCubic(clamp((k - 0.45) / 0.27, 0, 1)); ox = 6 + 46 * e; oy = 90 - 90 * e; }
-            v.bodyRot = this.facing * Math.PI * 0.85 * clamp(k / 0.7, 0, 1);
-            v.x = this.x + this.facing * ox * this.scale / FIGURE_SCALE;
-            v.y = Math.max(0, oy);
+            const P = REP.Throws.path(th, Math.min(1, t / th.frames), this._throwP || (this._throwP = {}));
+            v.bodyRot = this.facing * P.rot;
+            v.x = this.x + this.facing * P.ox * this.scale / FIGURE_SCALE;
+            v.y = Math.max(0, P.oy);
             v.z = this.z;
             v.facing = -this.facing;
-            if (t === GRAB.impactFrame && REP.Combat) REP.Combat.throwImpact(this, v);
+            const h = th.hits[this.throwHitIx || 0];
+            if (h && t === REP.Throws.hitFrame(th, h) && REP.Combat) {
+              this.throwHitIx = (this.throwHitIx || 0) + 1;
+              REP.Combat.throwHit(this, v, th, h);
+            }
           }
-          if (t >= GRAB.throwFrames) { this.victim = null; this.setState('idle'); }
+          if (t >= th.frames) { this.victim = null; this.setState('idle'); }
           break;
         }
         case 'thrown':
@@ -860,7 +897,11 @@
           break;
         }
         case 'grab': Anim.grabbing(g, clamp(st / (GRAB.startup + GRAB.active + 8), 0, 1), out); break;
-        case 'throw': Anim.throwing(g, clamp(st / GRAB.throwFrames, 0, 1), out); break;
+        case 'throw': {
+          const th = this.throwDef || REP.Throws.for(this);
+          REP.Throws.pose(th, g, clamp(st / th.frames, 0, 1), out);
+          break;
+        }
         case 'thrown': Anim.held(g, t, out); break;
         case 'knockdown': Anim.knockdown(g, clamp(st / 18, 0, 1), out); break;
         case 'down': Anim.knockdown(g, 1, out); out.head += Math.sin(t * 2) * 0.05; break;

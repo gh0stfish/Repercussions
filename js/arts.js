@@ -252,6 +252,70 @@
       string: ['L0', 'K:crescent', 'L1'] }
   };
 
+  /* ------------------------------------------------------------------
+   * Styles learned at the Dojo (Story mode). Custom fighters pick from
+   * every art whose weapons and body types fit them (see FITS).
+   * ------------------------------------------------------------------ */
+  Object.assign(ARTS, {
+    boxing: { name: 'Bare-Knuckle Boxing', origin: 'England',
+      desc: 'Chin down, hands up: a bouncing jab, a cross and a hook from the hip.',
+      stance: { hy: 2, lean: -0.02 }, gait: 'bounce', idle: 'bounce', bounce: 2.2, dash: { fwd: 'run', back: 'skip' },
+      string: ['L0', 'L1', 'L2'], throwStyle: 'headbutt' },
+    krav: { name: 'Krav Maga', origin: 'Israel',
+      desc: 'No wasted motion: elbows, knees and a kick to finish the problem.',
+      stance: { hy: 3, lean: 0.06 }, gait: 'walk', idle: 'normal', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'K:elbow', 'K:knee', 'K:front'], throwStyle: 'knees' },
+    jkd: { name: 'Jeet Kune Do', origin: 'Hong Kong',
+      desc: 'The way of the intercepting fist: side kicks from a light, shifting stance.',
+      stance: { hy: 2, lean: -0.04 }, gait: 'bounce', idle: 'bounce', bounce: 1.6, dash: { fwd: 'glide', back: 'skip' },
+      string: ['L0', 'K:side', 'L1', 'K:crescent'], air: 'K:flip', throwStyle: 'flipkick' },
+    kalari: { name: 'Kalaripayattu', origin: 'India',
+      desc: 'Animal stances, leaping kicks and spinning weapon forms from the oldest school.',
+      stance: { hy: 6, lean: 0.06, fFx: 4, fBx: -4 }, gait: 'dance', idle: 'flow', dash: { fwd: 'leap', back: 'backflip' },
+      string: ['L0', 'K:roundhouse', 'L1'], air: 'K:flip', throwStyle: 'spin' },
+    pankration: { name: 'Pankration', origin: 'Ancient Greece',
+      desc: 'Olympic all-in fighting: knees in the clinch and a shoulder through the chest.',
+      stance: { hy: 4, lean: 0.1, fFx: 3, fBx: -3 }, gait: 'stomp', idle: 'heavy', dash: { fwd: 'run', back: 'hop' },
+      string: ['L0', 'K:knee', 'K:shoulder'], throwStyle: 'suplex' },
+    systema: { name: 'Systema', origin: 'Russia',
+      desc: 'Loose, breathing, never tense: strikes flow from the relaxed shoulders.',
+      stance: { hy: 2, lean: 0.04 }, gait: 'glide', idle: 'flow', dash: { fwd: 'glide', back: 'hop' },
+      string: ['L0', 'K:elbow', 'L1'], throwStyle: 'sweep' },
+    hapkido: { name: 'Hapkido', origin: 'Korea',
+      desc: 'Circular joint-locks and redirection, with snapping kicks to keep you honest.',
+      stance: { hy: 3, lean: -0.02 }, gait: 'bounce', idle: 'bounce', bounce: 1.4, dash: { fwd: 'glide', back: 'backflip' },
+      string: ['L0', 'K:front', 'K:sweep'], throwStyle: 'hip' },
+    lucha: { name: 'Lucha Libre', origin: 'Mexico',
+      desc: 'High-flying wrestling: shoulder tackles, somersaults and big slams.',
+      stance: { hy: 3, lean: 0.06 }, gait: 'bounce', idle: 'bounce', bounce: 2.0, dash: { fwd: 'leap', back: 'backflip' },
+      string: ['L0', 'K:shoulder', 'L1'], air: 'K:flip', throwStyle: 'overhead' }
+  });
+
+  /** Weapon families, used to decide which styles suit a weapon. */
+  const WEAPON_CLASS = {
+    katana: 'blade', nodachi: 'blade', longsword: 'blade', dao: 'blade', greatsword: 'great',
+    rapier: 'fencing', cane_sword: 'fencing', jian: 'fencing',
+    twin_daggers: 'short', sickles: 'short', sai: 'short', war_fans: 'short', tonfa: 'short', cleaver: 'short',
+    warhammer: 'great', mace: 'great', axe: 'great', war_club: 'great',
+    scythe: 'pole', spear: 'pole', bo_staff: 'pole', glaive: 'pole', halberd: 'pole', trident: 'pole', reliquary: 'pole',
+    flail: 'chain', whip: 'chain', kusarigama: 'chain',
+    gauntlets: 'fist', bare_hands: 'fist'
+  };
+  /** Which weapon families and body types (s, m, l) each art suits. */
+  const FITS = {
+    iaido: ['blade', 'sm'], pollaxe: ['great pole', 'ml'], kali: ['short blade fist', 'sm'], silat: ['short fist blade', 'sm'],
+    zweihander: ['great blade', 'ml'], shaolin: ['pole fist', 'sm'], hoplite: ['pole', 'ml'], fencing: ['fencing blade', 'sm'],
+    meteor: ['chain', 'sm'], muaythai: ['fist short', 'sml'], ninjutsu: ['short blade chain', 's'], glima: ['great short fist', 'ml'],
+    wushu: ['pole blade', 'sm'], sumo: ['fist great', 'l'], capoeira: ['fist short', 'sm'], karate: ['fist short pole', 'sml'],
+    savate: ['fencing fist', 'sm'], swiss: ['pole', 'ml'], taekwondo: ['short fist', 'sm'], brawler: ['*', 'ml'],
+    liechtenauer: ['blade great', 'ml'], kusarigama: ['chain', 'sm'],
+    boxing: ['fist', 'sml'], krav: ['fist short blade', 'sml'], jkd: ['fist short chain', 'sm'], kalari: ['blade short pole chain', 'sm'],
+    pankration: ['fist great short', 'ml'], systema: ['blade short fist great pole fencing', 'ml'], hapkido: ['fist short pole fencing', 'sm'],
+    lucha: ['fist', 'sml']
+  };
+  /** Styles every custom fighter knows from the start; the rest are taught at the Dojo. */
+  const BASIC_STYLES = ['brawler', 'karate', 'boxing', 'swiss', 'iaido', 'kali'];
+
   /** Which art each fighter practises. */
   const CHAR_ART = {
     duelist: 'iaido', warden: 'pollaxe', seraph: 'kali', grimm: 'silat', bertha: 'zweihander',
@@ -319,9 +383,25 @@
   }
 
   const Arts = {
-    ARTS, CHAR_ART, GAITS, TECHNIQUES: T,
+    ARTS, CHAR_ART, GAITS, TECHNIQUES: T, WEAPON_CLASS, FITS, BASIC_STYLES,
 
-    of(charId) { return ARTS[CHAR_ART[charId]] || ARTS.iaido; },
+    /** The art id a fighter practises (custom fighters choose theirs). */
+    idOf(charOrDef) {
+      const def = typeof charOrDef === 'string' ? (REP.Characters ? REP.Characters.get(charOrDef) : null) : charOrDef;
+      if (def && def.art && ARTS[def.art]) return def.art;
+      const id = typeof charOrDef === 'string' ? charOrDef : def && def.id;
+      return CHAR_ART[id] || 'iaido';
+    },
+    of(charOrDef) { return ARTS[Arts.idOf(charOrDef)] || ARTS.iaido; },
+
+    /** Does an art suit this weapon and body (s, m, l)? */
+    fits(artId, weaponId, body) {
+      const f = FITS[artId];
+      if (!f) return false;
+      const cls = WEAPON_CLASS[weaponId] || 'blade';
+      return (f[0] === '*' || f[0].split(' ').includes(cls)) && f[1].includes(body || 'm');
+    },
+    stylesFor(weaponId, body) { return Object.keys(FITS).filter((id) => Arts.fits(id, weaponId, body)); },
 
     /** The crouch and rising moves for a weapon (shared by every fighter and the boss). */
     stanceMoves(wp, dmg) {
@@ -346,9 +426,9 @@
 
     /** { light[], heavy, air } for a character (weapon moves + art string). */
     movesFor(def, wp) {
-      const key = def.id + '|' + wp.id;
+      const key = def.id + '|' + wp.id + '|' + Arts.idOf(def) + '|' + (def.stats.power || 3);
       if (cache.has(key)) return cache.get(key);
-      const art = Arts.of(def.id);
+      const art = Arts.of(def);
       const wm = wp.moves;
       const light = [];
       for (const entry of art.string || ['L0', 'L1', 'L2']) {

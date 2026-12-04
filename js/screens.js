@@ -84,6 +84,7 @@
     portrait,
     statBars,
     fighterPicker,
+    confirmBox,
 
     /* --------------------------- CAMPAIGN --------------------------- */
     campaign: {
@@ -109,6 +110,7 @@
             el('h3', { text: 'Vharzun is waiting' }),
             el('p', { class: 'lead', html: 'Vharzun, <b>The Collector</b>, keeps twenty of history\'s greatest champions in his vault. Each campaign he sends <b>ten of them</b>, chosen at random, to break you. Survive them all and face Vharzun himself.' }),
             el('p', { class: 'lead dim', text: 'Every champion you defeat joins your collection forever — along with their weapon.' }),
+            el('p', { class: 'lead dim', html: '<b>One fighter, one life.</b> The fighter you choose is yours for the whole run, and a single defeat sends you back to the first fight.' }),
             el('div', { class: 'section-label', text: 'Choose your fighter' }),
             pickWrap,
             el('details', { class: 'test-options' }, [
@@ -164,13 +166,15 @@
           if (cur) ladder.scrollLeft = cur.offsetLeft - ladder.clientWidth / 2 + cur.clientWidth / 2;
         });
 
-        // next opponent dossier + fighter picker
-        const pickWrap = el('div');
-        const drawPick = () => {
-          pickWrap.innerHTML = '';
-          pickWrap.append(fighterPicker(REP.Campaign.get().fighter, (id) => { REP.Campaign.setFighter(id); drawPick(); }));
-        };
-        drawPick();
+        // next opponent dossier + the fighter locked in for this run
+        const mine = REP.Characters.get(c.fighter);
+        const pickWrap = el('div', { class: 'locked-fighter' }, [
+          portrait(c.fighter, 'lf-portrait', {}),
+          el('div', { class: 'lf-info' }, [
+            el('b', { text: mine.name }),
+            el('span', { text: REP.Weapons[mine.weapon].name + ' · locked in for this run' + (c.best ? ` · best: fight ${c.best + 1}` : '') })
+          ])
+        ]);
         body.append(el('div', { class: 'opp-panel panel' + (boss ? ' boss' : '') }, [
           el('div', { class: 'opp-art' }, [portrait(oppId, 'opp-portrait', { animate: true, flip: true })]),
           el('div', { class: 'opp-info' }, [
@@ -215,6 +219,7 @@
       onFightEnd(res) {
         const back = () => REP.UI.go('campaign');
         const oppDef = REP.Characters.get(res.opts.p2);
+        const coins = REP.Profile.award(REP.Profile.reward(res, res.stats, { mode: 'campaign', boss: !!res.opts.boss, difficulty: res.opts.difficulty, base: res.opts.boss ? 400 : 60 }));
         if (res.playerWon) {
           const r = REP.Campaign.recordWin();
           const st = REP.Storage.getStats(); st.wins++; REP.Storage.saveStats(st);
@@ -223,19 +228,26 @@
             ? `<b>${escapeHTML(r.name)}</b> joins your collection. Weapon unlocked: <b>${escapeHTML(r.weapon)}</b>.`
             : `${escapeHTML(r.name)} is already part of your collection.`;
           if (r.completed) {
-            return { title: 'The Collector falls', message: `Vharzun's vault lies open. ${unlockLine}`, next: back, nextLabel: 'Claim victory', noRematch: true, quitLabel: 'Menu' };
+            return { title: 'The Collector falls', message: `Vharzun's vault lies open. ${unlockLine}${coins}`, next: back, nextLabel: 'Claim victory', noRematch: true, quitLabel: 'Menu' };
           }
           const c = REP.Campaign.get();
           const left = REP.Campaign.ROSTER_SIZE - c.index;
           return {
             title: `${r.name} defeated`,
-            message: `${unlockLine}<br>${left > 0 ? `${left} champion${left === 1 ? '' : 's'} remain.` : 'Only Vharzun remains.'}`,
+            message: `${unlockLine}<br>${left > 0 ? `${left} champion${left === 1 ? '' : 's'} remain.` : 'Only Vharzun remains.'}${coins}`,
             next: back, nextLabel: left > 0 ? 'Next champion' : 'Face Vharzun', noRematch: true, quitLabel: 'Campaign'
           };
         }
-        REP.Campaign.recordLoss();
+        const lost = REP.Campaign.recordLoss();
         const st = REP.Storage.getStats(); st.losses++; REP.Storage.saveStats(st);
-        return { title: `${oppDef.name} prevails`, message: 'Your campaign progress is saved. Try again, or change fighters.', retryLabel: 'Retry', quitLabel: 'Campaign' };
+        const reached = lost ? lost.reached : 0;
+        return {
+          title: `${oppDef.name} prevails`,
+          message: reached > 0
+            ? `You fell at fight ${reached + 1}. The gauntlet starts again from the first champion.${coins}`
+            : 'The gauntlet starts again from the first champion.' + coins,
+          next: () => { REP.Game.stop(); REP.Game.start(REP.Campaign.fightOptions((r) => this.onFightEnd(r))); }, nextLabel: 'Start over', noRematch: true, quitLabel: 'Campaign'
+        };
       }
     },
 

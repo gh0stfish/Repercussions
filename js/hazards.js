@@ -128,6 +128,7 @@
         if (h.kind === 'bolt') {
           const ds = R.depthScale(h.z), x = R.sx(h.x), y = R.groundY(h.z) - h.h * ds;
           if (h.look === 'orb') drawOrb(ctx, x, y, h.radius * ds, h.age, h.vx);
+          else if (h.look === 'chi' || h.look === 'gale') drawChi(ctx, x, y, h.radius * ds, h.age, h.vx, h.colour || '#8fe3ff', h.look === 'gale');
           else if (h.look === 'spear') drawSpear(ctx, x, y, ds, h.vx, h.age);
         } else if (h.kind === 'bomb') {
           // falling shell: from the drop point to the target over the fuse
@@ -136,6 +137,7 @@
           const ds = R.depthScale(h.z);
           const x = R.sx(h.x0 + (h.x - h.x0) * u), hh = h.h0 * (1 - e);
           const y = R.groundY(h.z) - hh * ds;
+          if (h.look === 'boulder' || h.look === 'meteor') { drawRock(ctx, x, y, ds, h.age, h.look === 'meteor', h.x - h.x0); continue; }
           ctx.save();
           ctx.fillStyle = '#0a0607'; ctx.strokeStyle = '#ff2a44'; ctx.lineWidth = 2;
           ctx.beginPath(); ctx.arc(x, y, 7 * ds, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -169,6 +171,46 @@
       const b = i * Math.PI / 4;
       ctx.beginPath(); ctx.moveTo(x + Math.cos(b) * r * 0.7, y + Math.sin(b) * r * 0.7); ctx.lineTo(x + Math.cos(b) * r, y + Math.sin(b) * r); ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  /** Chi blast: a glowing ball of the caster's colour with a flickering tail (or a wide gust). */
+  function drawChi(ctx, x, y, r, age, vx, col, gale) {
+    const d = Math.sign(vx) || 1;
+    ctx.save();
+    if (gale) {
+      ctx.globalAlpha = 0.55; ctx.strokeStyle = col; ctx.lineWidth = 3;
+      for (let i = 0; i < 3; i++) {
+        const o = (age * 3 + i * 9) % 24;
+        ctx.beginPath(); ctx.ellipse(x - d * o, y, r * 0.5, r * (1.2 + i * 0.25), 0, -Math.PI / 2, Math.PI / 2, d < 0); ctx.stroke();
+      }
+      ctx.restore();
+      return;
+    }
+    ctx.globalAlpha = 0.35; ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(x - d * r * 1.8, y, r * 2.4, r * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 0.5;
+    ctx.beginPath(); ctx.arc(x, y, r * (1.5 + 0.15 * Math.sin(age * 0.6)), 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(x, y, r * 0.65, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  /** A hurled boulder (or a burning meteor) falling onto its marker. */
+  function drawRock(ctx, x, y, ds, age, fire, dx) {
+    const r = 13 * ds;
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(age * 0.12 * (Math.sign(dx) || 1));
+    if (fire) {
+      ctx.globalAlpha = 0.5; ctx.fillStyle = '#ff7a2a';
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = fire ? '#3a120a' : '#2c2824'; ctx.strokeStyle = fire ? '#ffb04a' : '#8a8378'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) { const a = i / 7 * Math.PI * 2, rr = r * (0.8 + ((i * 37) % 5) * 0.06); ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
   }
 

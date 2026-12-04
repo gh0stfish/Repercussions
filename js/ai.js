@@ -69,6 +69,7 @@
         moveHigh: !!(o.move && o.move.high), moveLow: !!(o.move && o.move.low),
         reach: o.move ? o.move.hitbox.x1 * o.scale : 0,
         attackTag: atk ? this.oppSerial : -1,
+        spam: atk ? (o.spamP || 0) : 0,
         hp: o.hp, maxHp: o.maxHp
       });
       if (this.history.length > 40) this.history.shift();
@@ -127,7 +128,8 @@
         adx < (P.reach || 70) + 40 && adz < 34;
       if (threat && P.attackTag !== this.seenAttackId && me.canAct) {
         this.seenAttackId = P.attackTag;
-        const r = Math.random();
+        // a repeated attack is easy to read: far more likely to be dodged or blocked
+        const r = Math.random() / (1 + P.spam * 0.7);
         const blockP = this.diff.block * this.pers.block * (me.stamina > 25 ? 1 : 0.4);
         if (P.state === 'grab') {
           // Grabs can't be blocked: step away if we noticed in time.

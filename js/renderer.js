@@ -137,7 +137,7 @@
         ctx.setTransform(zz, 0, 0, zz, Z.x * (1 - zz), Z.y * (1 - zz));
       }
       const H = REP.Stages.FB + 24, L = this.bgLayers.layers;
-      for (const name of REP.Stages.LAYERS) {
+      for (const name of REP.Stages.DRAW_LAYERS) {
         const l = L[name];
         // shake moves the near layers slightly, never the sky
         const sh = name === 'near' ? 0.6 : name === 'mid' ? 0.3 : 0;
@@ -444,18 +444,23 @@
         }
         this.paper = ctx.createPattern(c, 'repeat');
       }
+      // Grain and vignette are baked once per screen size into a single
+      // overlay, so each frame costs one unscaled image copy.
       const W = this.canvas.width, H = this.canvas.height;
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 0.09; ctx.fillStyle = this.paper; ctx.fillRect(0, 0, W, H);
-      ctx.globalAlpha = 1;
-      if (!this.vignette || this.vignetteKey !== W + 'x' + H) {
-        const v = ctx.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
+      if (!this.paperC || this.paperKey !== W + 'x' + H) {
+        const c = this.paperC || (this.paperC = document.createElement('canvas'));
+        c.width = W; c.height = H;
+        const g = c.getContext('2d');
+        g.clearRect(0, 0, W, H);
+        g.globalAlpha = 0.09; g.fillStyle = this.paper; g.fillRect(0, 0, W, H);
+        g.globalAlpha = 1;
+        const v = g.createRadialGradient(W / 2, H * 0.55, Math.min(W, H) * 0.35, W / 2, H * 0.55, Math.max(W, H) * 0.75);
         v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.55)');
-        this.vignette = v; this.vignetteKey = W + 'x' + H;
+        g.fillStyle = v; g.fillRect(0, 0, W, H);
+        this.paperKey = W + 'x' + H;
       }
-      ctx.fillStyle = this.vignette; ctx.fillRect(0, 0, W, H);
-      ctx.restore();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(this.paperC, 0, 0);
     },
 
     /* ---------- HUD ---------- */
@@ -626,8 +631,10 @@
       ctx.fillStyle = PARCH;
       ctx.textAlign = right ? 'right' : 'left';
       const label = f.name.toUpperCase() + (f.isAI ? '' : (f.side === 0 ? '  · P1' : ''));
-      ctx.strokeText(label, right ? x + w - 4 : x + 4, y + h + 13);
-      ctx.fillText(label, right ? x + w - 4 : x + 4, y + h + 13);
+      const ly = y + h + (f.chi ? 17 : 13);
+      ctx.strokeText(label, right ? x + w - 4 : x + 4, ly);
+      ctx.fillText(label, right ? x + w - 4 : x + 4, ly);
+      if (f.chi && REP.Chi) { ctx.save(); REP.Chi.drawMeter(ctx, x + (right ? w * 0.35 : 0), y + h + 11, w * 0.65, f, right); ctx.restore(); }
     },
 
     /* ---------- announcements ---------- */
@@ -717,6 +724,16 @@
       if (opts.pose === 'victory') { f.state = 'victory'; f.stateTime = 40; }
       f.blendIn = 0;
       f.buildPose(); f.solve();
+      if (opts.face) {
+        // dialogue close-up: the head and shoulders fill the frame
+        const J = f.joints, r = (J.headR || 8) * f.scale / REP.FIGURE_SCALE;
+        const kf = H / (Math.max(6, J.headR || 8) * 4.4);
+        ctx.setTransform(kf, 0, 0, kf, W / 2 - J.headX * kf, H * 0.46 - J.headY * kf);
+        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        void r;
+        paintFighter(ctx, f, this);
+        return f;
+      }
       const figH = 128 * f.scale;
       const k = Math.min((H * 0.78) / figH, (W * 0.62) / (60 * f.scale));
       ctx.setTransform(k, 0, 0, k, W / 2 - f.facing * 6 * k, H * 0.93);
