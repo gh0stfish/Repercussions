@@ -8,6 +8,25 @@
 
   const MAX_PARTICLES = 220;
 
+  /** '#rrggbb' → [r, g, b] (cached). */
+  const RGB = new Map();
+  function rgbOf(hex) {
+    let v = RGB.get(hex);
+    if (!v) {
+      const h = (hex && hex[0] === '#' && hex.length === 7) ? hex : '#ffffff';
+      const n = parseInt(h.slice(1), 16);
+      v = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+      RGB.set(hex, v);
+    }
+    return v;
+  }
+  function rgbaOf(hex, a) { const c = rgbOf(hex); return `rgba(${c[0]},${c[1]},${c[2]},${a.toFixed(3)})`; }
+  /** Mix a colour toward white by t (0..1). */
+  function lighten(hex, t) {
+    const c = rgbOf(hex), m = (v) => Math.round(v + (255 - v) * t);
+    return `rgb(${m(c[0])},${m(c[1])},${m(c[2])})`;
+  }
+
   class Effects {
     constructor() {
       this.parts = [];
@@ -26,16 +45,24 @@
     }
 
     /* ------------ emitters ------------ */
+    /** A clean hit: accent bloom, a sharp white core, a cut in the blow's
+     * direction and sparks thrown along it. Lows kick up dust instead of
+     * spraying upward; finishers add a ring and a wider bloom. */
     impact(x, z, h, dir, big, accent, opt) {
-      this.add({ type: 'flash', x, z, h, max: big ? 12 : 8, size: big ? 62 : 40, rot: rand(0, 6), color: '#ffffff', accent: accent || '#d0142c' });
-      this.add({ type: 'slash', x, z, h, max: big ? 10 : 7, size: big ? 90 : 60, rot: rand(-0.9, -0.3) * dir, color: accent || '#ff2a44' });
+      opt = opt || {};
+      const acc = accent || '#d0142c', fin = !!opt.finisher;
+      this.add({ type: 'bloom', x, z, h, max: big ? 14 : 9, size: fin ? 120 : big ? 80 : 46, color: acc });
+      this.add({ type: 'flash', x, z, h, max: big ? 9 : 6, size: big ? 46 : 28, rot: rand(0, 6), color: '#ffffff', accent: lighten(acc, 0.35), thin: true });
+      this.add({ type: 'slash', x, z, h, max: big ? 10 : 7, size: big ? 96 : 62, rot: (opt.low ? rand(0.1, 0.35) : rand(-0.9, -0.3)) * dir, color: acc });
       const n = this.lowQuality ? 6 : (big ? 16 : 9);
       for (let i = 0; i < n; i++) {
-        const a = rand(-1.1, 1.1) + (dir > 0 ? 0 : Math.PI);
+        const a = (opt.low ? rand(-0.2, 0.6) : rand(-1.1, 1.1)) + (dir > 0 ? 0 : Math.PI);
         const sp = rand(3, big ? 11 : 7);
-        this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(0, 3), max: rand(10, 22), color: i % 3 ? '#ffffff' : (accent || '#ff2a44'), size: rand(2, 4) });
+        this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(0, 3), max: rand(10, 22), color: i % 3 ? lighten(acc, 0.6) : acc, size: rand(2, 4) });
       }
-      if (big) { this.screenFlash = 2; this.screenFlashColor = '#ffffff'; }
+      if (opt.low) this.dust(x, z, 6, 0.9);
+      if (fin) this.add({ type: 'ring', x, z, h, max: 16, size: 90, color: acc });
+      if (big) { this.screenFlash = fin ? 3 : 2; this.screenFlashColor = fin ? acc : '#ffffff'; }
       if (big && !this.lowQuality) {
         // ink splatter flung along the blow, and manga focus lines
         for (let i = 0; i < 6; i++) {
@@ -47,19 +74,33 @@
       }
     }
 
-    /** Counter hit: a gold double ring, distinct from normal impacts. */
+    /** Counter hit: gold. A double ring and a warm bloom, distinct from normal impacts. */
     counterFlash(x, z, h) {
+      this.add({ type: 'bloom', x, z, h, max: 12, size: 90, color: '#e8c26a' });
       this.add({ type: 'ring', x, z, h, max: 14, size: 70, color: '#e8c26a' });
       this.add({ type: 'ring', x, z, h, max: 9, size: 40, color: '#fff3c4' });
     }
 
-    blockSpark(x, z, h, dir) {
-      this.add({ type: 'ring', x, z, h, max: 10, size: 26, color: '#cfe3ff', flat: false });
-      for (let i = 0; i < (this.lowQuality ? 5 : 10); i++) {
-        const a = rand(-0.8, 0.8) + (dir > 0 ? Math.PI : 0);
-        const sp = rand(3, 8);
-        this.add({ type: 'spark', x, z, h, vx: -Math.cos(a) * sp * -1, vh: -Math.sin(a) * sp + rand(1, 4), max: rand(8, 16), color: i % 2 ? '#ffe9a8' : '#ffffff', size: rand(1.5, 3) });
+    /** Blocked: cold steel. A guard arc on the defender's side and short
+     * metal-on-metal sparks; no bloom, so it never reads as a hit. */
+    blockSpark(x, z, h, dir, heavy) {
+      this.add({ type: 'guard', x, z, h, max: heavy ? 12 : 9, size: heavy ? 46 : 36, dir, color: '#9fb3c8' });
+      for (let i = 0; i < (this.lowQuality ? 4 : 8); i++) {
+        const a = rand(-0.7, 0.7) + (dir > 0 ? Math.PI : 0);
+        const sp = rand(3, 7);
+        this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: -Math.sin(a) * sp + rand(1, 3), max: rand(6, 12), color: i % 3 ? '#c9d4df' : '#ffd9a0', size: rand(1.2, 2.4) });
       }
+    }
+
+    /** Parry: a bright cyan clash — crossed blades, a lens flare and a ring. */
+    parry(x, z, h, dir) {
+      this.add({ type: 'clash', x, z, h, max: 14, size: 64, color: '#7ad8ff' });
+      this.add({ type: 'ring', x, z, h, max: 12, size: 58, color: '#7ad8ff' });
+      for (let i = 0; i < (this.lowQuality ? 6 : 12); i++) {
+        const a = rand(0, Math.PI * 2), sp = rand(3, 8);
+        this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: Math.sin(a) * sp + 1, max: rand(8, 16), color: i % 2 ? '#e6f8ff' : '#7ad8ff', size: rand(1.5, 3) });
+      }
+      this.screenFlash = Math.max(this.screenFlash, 2); this.screenFlashColor = '#7ad8ff';
     }
 
     armorSpark(x, z, h) {
@@ -137,8 +178,11 @@
 
     /** Text pops above a fighter ("COUNTER", "GUARD BREAK", "3 HITS"). */
     text(x, z, h, str, color, big) {
-      this.texts.push({ x, z, h, str, color: color || '#f2efe9', age: 0, max: 46, big: !!big });
-      if (this.texts.length > 6) this.texts.shift();
+      // stack instead of overlapping: a fresh popup near this one moves up
+      let lift = 0;
+      for (const t of this.texts) if (t.age < 24 && Math.abs(t.x - x) < 90) lift = Math.max(lift, t.h - h + 26);
+      this.texts.push({ x, z, h: h + lift, str, color: color || '#f2efe9', age: 0, max: 46, big: !!big });
+      if (this.texts.length > 4) this.texts.shift();
     }
 
     /** Record weapon trail points for a fighter mid-swing. */
@@ -159,7 +203,7 @@
         const bx = j.hFx + j.wdx * len * baseK, by = j.hFy + j.wdy * len * baseK;
         const ext = tr.style === 'smear' ? 1.12 : 1;
         const tx = j.hFx + j.wdx * len * ext, ty = j.hFy + j.wdy * len * ext;
-        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: tr.color || f.look.accent, style: tr.style, width: tr.width });
+        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: f.look.trail || f.look.accent || tr.color, style: tr.style, width: tr.width });
         if (tr.embers && !this.lowQuality && Math.random() < (m.kind === 'heavy' ? 0.9 : 0.45)) {
           this.add({ type: 'spark', x: f.x + tx, z: f.z, h: f.y - ty, vx: -j.wdx * 1.5 + rand(-1, 1), vh: rand(0, 2), max: rand(10, 18), color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd27a', size: rand(1.5, 2.6) });
         }
@@ -241,7 +285,7 @@
             ctx.closePath(); ctx.fill();
             // bright cutting edge
             ctx.globalAlpha = Math.max(0, (1 - b.age / 10) * 0.9);
-            ctx.strokeStyle = smear ? 'rgba(255,255,255,0.7)' : '#ffffff';
+            ctx.strokeStyle = b.edge || (b.edge = lighten(b.color, smear ? 0.45 : 0.7));
             ctx.lineWidth = (b.heavy ? 3 : 2) * (b.width || 1);
             ctx.beginPath(); ctx.moveTo(R.sx(a.tx), gy - a.th * ds); ctx.lineTo(R.sx(b.tx), gy - b.th * ds); ctx.stroke();
             a = b;
@@ -271,9 +315,9 @@
           for (const [col, mul] of [[p.accent, 1], [p.color, 0.62]]) {
             ctx.fillStyle = col;
             ctx.beginPath();
-            const n = 10;
+            const n = p.thin ? 6 : 10;
             for (let i = 0; i < n * 2; i++) {
-              const r = (i % 2 ? 0.38 : 1) * s * mul * (i % 4 === 0 ? 1.15 : 1);
+              const r = (i % 2 ? (p.thin ? 0.16 : 0.38) : 1) * s * mul * (i % 4 === 0 ? 1.15 : 1);
               const a = (i / (n * 2)) * Math.PI * 2;
               ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
             }
@@ -289,6 +333,35 @@
           ctx.beginPath(); ctx.moveTo(-len, 0); ctx.lineTo(0, -4 * (1 - k) - 1); ctx.lineTo(len, 0); ctx.lineTo(0, 4 * (1 - k) + 1); ctx.closePath(); ctx.fill();
           ctx.fillStyle = '#fff';
           ctx.beginPath(); ctx.moveTo(-len * 0.8, 0); ctx.lineTo(0, -1.5); ctx.lineTo(len * 0.8, 0); ctx.lineTo(0, 1.5); ctx.closePath(); ctx.fill();
+          ctx.restore();
+        } else if (p.type === 'bloom') {
+          const q = this.pos(R, p), r = p.size * (0.5 + k * 0.7) * q.ds;
+          const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
+          g.addColorStop(0, rgbaOf(p.color, 0.75 * (1 - k))); g.addColorStop(0.45, rgbaOf(p.color, 0.3 * (1 - k))); g.addColorStop(1, rgbaOf(p.color, 0));
+          ctx.globalAlpha = 1; ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
+        } else if (p.type === 'guard') {
+          // a steel crescent on the defender's side, facing the blow
+          const q = this.pos(R, p), r = p.size * (0.8 + k * 0.35) * q.ds, face = p.dir > 0 ? Math.PI : 0;
+          ctx.globalAlpha = 1 - k;
+          ctx.strokeStyle = p.color; ctx.lineWidth = 5 * (1 - k) + 1.5;
+          ctx.beginPath(); ctx.arc(q.x, q.y, r, face - 0.95, face + 0.95); ctx.stroke();
+          ctx.strokeStyle = '#eef3f8'; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(q.x, q.y, r * 0.82, face - 0.6, face + 0.6); ctx.stroke();
+        } else if (p.type === 'clash') {
+          // crossed steel and a horizontal lens flare
+          const q = this.pos(R, p), s = p.size * (0.7 + k * 0.5) * q.ds;
+          ctx.save(); ctx.translate(q.x, q.y);
+          ctx.globalAlpha = 1 - k;
+          ctx.fillStyle = p.color;
+          for (const a of [0.78, -0.78]) {
+            ctx.save(); ctx.rotate(a);
+            ctx.beginPath(); ctx.moveTo(-s, 0); ctx.lineTo(0, -3.5); ctx.lineTo(s, 0); ctx.lineTo(0, 3.5); ctx.closePath(); ctx.fill();
+            ctx.restore();
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.moveTo(-s * 1.6, 0); ctx.lineTo(0, -2); ctx.lineTo(s * 1.6, 0); ctx.lineTo(0, 2); ctx.closePath(); ctx.fill();
+          ctx.beginPath(); ctx.arc(0, 0, 6 * (1 - k) + 2, 0, Math.PI * 2); ctx.fill();
           ctx.restore();
         } else if (p.type === 'mote') {
           const q = this.pos(R, p);

@@ -147,7 +147,7 @@
       const c = this.combo;
       if (c.by === att.side && c.timer > 0) { c.hits++; c.dmg += dmg; } else { c.by = att.side; c.hits = 1; c.dmg = dmg; }
       c.timer = 70;
-      if (c.hits >= 2) this.popText(def, `${c.hits} HITS`, c.hits >= 4 ? '#ff2a44' : '#f2efe9', c.hits >= 4);
+      // the running count lives in the HUD; no per-hit popups over the fighters
     },
 
     onKO(att, def) {

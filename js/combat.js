@@ -113,7 +113,7 @@
         game.hitstop = Math.max(game.hitstop, 10);
         def.hitShake = 0;
         REP.Renderer.addShake(4);
-        if (fx) { fx.counterFlash(cx, cz, ch); fx.blockSpark(cx, cz, ch, att.facing); }
+        if (fx) fx.parry(cx, cz, ch, att.facing);
         game.popText(def, 'PARRY', '#7ad8ff');
         this.sfx('parry');
         att.moveHit = true;
@@ -142,8 +142,8 @@
         game.hitstop = Math.max(game.hitstop, move.kind === 'heavy' ? 6 : 3);
         def.hitShake = move.kind === 'heavy' ? 5 : 2;
         REP.Renderer.addShake(move.kind === 'heavy' ? 3 : 0);
-        if (fx) fx.blockSpark(cx, cz, ch, att.facing);
-        this.sfx('block');
+        if (fx) fx.blockSpark(cx, cz, ch, att.facing, move.kind === 'heavy');
+        this.sfx(move.kind === 'heavy' ? 'blockHeavy' : 'block');
         return;
       }
 
