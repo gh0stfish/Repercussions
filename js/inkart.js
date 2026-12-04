@@ -1,6 +1,6 @@
 /* REPERCUSSION — ink character art.
  *
- * The procedural art layer that dresses the jointed stick figures. Every
+ * The procedural art layer that dresses the jointed fighter skeletons. Every
  * fighter keeps the same skeleton and animation (js/animations.js); this
  * module only decides how each bone, garment, head and accessory is inked.
  *

@@ -7,7 +7,7 @@
  * BOSS      is Vharzun himself — always the final fight of a campaign.
  *
  * stats are 1–5 ratings shown in the collection (power, speed, reach,
- * defense, mobility). `look` drives the stick-figure renderer.
+ * defense, mobility). `look` drives the ink character art.
  */
 (function () {
   'use strict';

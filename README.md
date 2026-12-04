@@ -1,6 +1,10 @@
 # REPERCUSSION
 
-A stick-figure weapon fighting game for the browser. HTML5, CSS3 and vanilla
+*Fight. Survive. Prevail.*
+
+A dark, cinematic 2D silhouette fighting game for the browser. Detailed ink-black
+fighters, each marked by one signature accent colour, trade weapon blows and
+real-world martial arts across ruined, moonlit arenas. HTML5, CSS3 and vanilla
 JavaScript on a Canvas — no engine, no frameworks, no build step. Mobile-first,
 played in landscape.
 
