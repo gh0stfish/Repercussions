@@ -89,6 +89,17 @@ other device, so nothing either side earned is lost. Eleven achievements pop up 
 with how to get the rest, in the [Floats launcher](https://gh0stfish.github.io/FLOATS-ID/). Without a Floats ID
 (or offline) the game plays exactly as before, saving in this browser.
 
+## Character art
+
+Every fighter is drawn by `js/inkart.js`: graphic-novel ink figures on the game's jointed skeleton. Bodies are
+black ink with a pale brush rim, details are white ink, and each fighter carries one signature colour. Each of
+the 23 designs is a small set of layer painters (head, torso, garments, cloth, effects) over shared primitives:
+tapered limbs, garments that follow the joints, and verlet chains for capes, scarves, hair, ribbons and
+tails that swing with movement. Vharzun is a single design driven by his transformation values, so his human,
+monstrous-arm and true-monster bodies blend into each other during transformations. Drawing is cosmetic only:
+hitboxes, stats and movesets come from the move data as before. Low Quality (Settings) skips the inked weapon
+outlines, and the art also thins them automatically if frames slow down.
+
 ## Code layout
 
 | file | role |
@@ -101,7 +112,8 @@ with how to get the rest, in the [Floats launcher](https://gh0stfish.github.io/F
 | `js/arts.js` | martial arts: stances, gaits, dashes, kicks and light strings |
 | `js/animations.js`, `js/fighter.js` | jointed pose/IK animation and fighter state machine |
 | `js/combat.js`, `js/effects.js` | hitboxes, damage, blocking, grabs; particles |
-| `js/renderer.js` | arenas, fighters, HUD (rendering only) |
+| `js/inkart.js` | the ink character art: all fighter designs, cloth and hair (rendering only) |
+| `js/renderer.js` | arenas, portraits, HUD (rendering only) |
 | `js/input.js`, `js/ai.js` | player input and the AI opponent (same interface) |
 | `js/boss.js`, `js/hazards.js` | Vharzun's forms, abilities, AI and controller; projectiles, bombs, blasts |
 | `js/campaign.js`, `js/game.js`, `js/screens.js`, `js/main.js` | campaign rules, match flow, menus |

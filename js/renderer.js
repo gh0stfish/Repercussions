@@ -742,8 +742,10 @@
       ctx.clearRect(0, 0, W, H);
       const f = new REP.Fighter(charId, opts.flip ? 1 : 0, {});
       f.silhouette = !!opts.silhouette;
+      f.portrait = true; // cloth rests in its analytic shape (no previous frame)
       f.time = opts.time || 0;
       f.seed = 1.3;
+      if (opts.form !== undefined && REP.Boss && charId === 'vharzun') this.bossFormPreview(f, opts.form);
       if (opts.pose === 'victory') { f.state = 'victory'; f.stateTime = 40; }
       f.blendIn = 0;
       f.buildPose(); f.solve();
@@ -755,6 +757,25 @@
       ctx.beginPath(); ctx.ellipse(0, 2, 30 * f.scale, 6, 0, 0, Math.PI * 2); ctx.fill();
       drawStickFigure(ctx, f, this);
       return f;
+    },
+
+    /** Dress a portrait fighter as one of Vharzun's three boss forms (menus only). */
+    bossFormPreview(f, i) {
+      const F = REP.Boss.FORMS[i];
+      if (!F) return;
+      f.isBoss = true; f.bossForm = i;
+      f.weapon = F.weapon;
+      f.guard = REP.Pose.make(F.weapon.guard_pose);
+      f.pose = REP.Pose.copy(f.guard, {});
+      f.look = Object.assign({}, F.look, { metal: '#cfe8ff', metalDark: '#2a2c31', handle: '#140608', glint: '#ffffff' });
+      f._colors = null;
+      f.armColor = F.look.armColor || null;
+      f.scale = F.scale * REP.FIGURE_SCALE;
+      f.armF = F.armF;
+      f.monsterArm = i === 1 ? 1 : 0; f.monsterness = i === 2 ? 1 : 0; f.crown = i === 2 ? 1 : 0;
+      f.bulk = i === 0 ? 0 : i === 1 ? 0.1 : 0.35;
+      f.gait = REP.Arts.GAITS[F.gait] || f.gait;
+      f.art = Object.assign({ name: F.title, stance: {} }, F.art);
     },
 
     /** Full frame. */
@@ -808,6 +829,8 @@
       const fs = this._drawList || (this._drawList = []);
       fs.length = 0;
       for (let i = 0; i < game.fighters.length; i++) fs.push(this.view(game.fighters[i], a));
+      // mirror match: the second fighter wears their alternate colour
+      if (fs.length === 2) { fs[0].altColors = false; fs[1].altColors = game.fighters[0].charId === game.fighters[1].charId; }
       if (fs.length === 2 && fs[0].z > fs[1].z) { const t = fs[0]; fs[0] = fs[1]; fs[1] = t; }
       for (const f of fs) this.drawShadow(ctx, f);
       if (game.effects) game.effects.drawBehind(ctx, this);
@@ -829,199 +852,10 @@
   /* ---------------------------------------------------------------
    * Stick figure painter. Local space: origin at the fighter's feet.
    * --------------------------------------------------------------- */
-  /* ---- ink brush ---- */
-  const TAU = Math.PI * 2;
-  function seg(ctx, ax, ay, aw, bx, by, bw) {
-    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
-    // wound clockwise like arc(), so overlapping pieces union under nonzero
-    ctx.moveTo(ax - nx * aw / 2, ay - ny * aw / 2); ctx.lineTo(bx - nx * bw / 2, by - ny * bw / 2);
-    ctx.lineTo(bx + nx * bw / 2, by + ny * bw / 2); ctx.lineTo(ax + nx * aw / 2, ay + ny * aw / 2); ctx.closePath();
-  }
-  function dot(ctx, x, y, w) { ctx.moveTo(x + w / 2, y); ctx.arc(x, y, w / 2, 0, TAU); }
-  /** Tapered filled stroke through two or three points (one path, one fill). */
-  function brush(ctx, x1, y1, w1, x2, y2, w2, x3, y3, w3) {
-    ctx.beginPath();
-    seg(ctx, x1, y1, w1, x2, y2, w2); dot(ctx, x1, y1, w1); dot(ctx, x2, y2, w2);
-    if (x3 !== undefined) { seg(ctx, x2, y2, w2, x3, y3, w3); dot(ctx, x3, y3, w3); }
-    ctx.fill();
-  }
-  /** Ink pass (offset towards the shadow side for line-weight variation) then colour pass. */
-  function inked(ctx, ink, color, lw, s, a, b) {
-    ctx.fillStyle = ink;
-    ctx.save(); ctx.translate(0.6 * s, 0.8 * s);
-    a(lw + 3.5); if (b) b(lw + 3.5);
-    ctx.restore();
-    a(lw + 3); if (b) b(lw + 3);
-    ctx.fillStyle = color;
-    a(lw); if (b) b(lw);
-  }
-  /** A darker band along the shadow side of a limb segment (form shading). */
-  function shadeLimb(ctx, color, lw, ax, ay, bx, by) {
-    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
-    let nx = -dy / l, ny = dx / l;
-    if (nx * 0.55 + ny * 0.83 < 0) { nx = -nx; ny = -ny; } // light comes from the upper left
-    const o = lw * 0.3;
-    ctx.strokeStyle = color; ctx.lineWidth = lw * 0.34; ctx.globalAlpha *= 0.75;
-    ctx.beginPath(); ctx.moveTo(ax + nx * o + dx * 0.12, ay + ny * o + dy * 0.12); ctx.lineTo(bx + nx * o - dx * 0.1, by + ny * o - dy * 0.1); ctx.stroke();
-    ctx.globalAlpha /= 0.75;
-  }
-  /** Sparse pen hatching on the shadow side; redrawn ~8 times a second (line boil). */
-  function hatch(ctx, ink, s, ax, ay, bx, by, lw, time, n) {
-    const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
-    let nx = -dy / l, ny = dx / l;
-    if (nx * 0.55 + ny * 0.83 < 0) { nx = -nx; ny = -ny; }
-    const boil = Math.floor(time * 8);
-    ctx.strokeStyle = ink; ctx.lineWidth = 0.9 * s; ctx.globalAlpha *= 0.45;
-    ctx.beginPath();
-    for (let i = 0; i < n; i++) {
-      const h = ((boil * 7 + i * 13) % 10) / 10;
-      const u = 0.25 + (i + h * 0.4) / (n + 1) * 0.6;
-      const px = ax + dx * u + nx * lw * 0.15, py = ay + dy * u + ny * lw * 0.15;
-      const len = lw * (0.45 + h * 0.2);
-      ctx.moveTo(px - dx / l * len * 0.5, py - dy / l * len * 0.5);
-      ctx.lineTo(px + nx * len * 0.55 + dx / l * len * 0.4, py + ny * len * 0.55 + dy / l * len * 0.4);
-    }
-    ctx.stroke();
-    ctx.globalAlpha /= 0.45;
-  }
-
-  function limb(ctx, x1, y1, x2, y2, x3, y3) {
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
-    if (x3 !== undefined) ctx.lineTo(x3, y3);
-    ctx.stroke();
-  }
-
-  function drawStickFigure(ctx, f, R) {
-    const j = f.joints, L = f.look, s = f.scale;
-    const acc = L.accessories;
-    const lw = L.lineW * s * 1.18; // a bolder brush
-    const sil = f.silhouette;
-    const col = sil ? '#151517' : (f.flash > 0 ? '#ffffff' : L.body);
-    const back = sil ? '#0f0f11' : (f.flash > 0 ? '#ffd0d6' : (L.bodyBack || (L.bodyBack = shade(L.body, -0.42))));
-    const ink = sil ? 'rgba(242,239,233,0.25)' : '#050505';
-    const wpn = f.weapon;
-    const colors = sil ? SIL_COLORS : f.spectral > 0 ? SPECTRAL_COLORS : (f._colors || (f._colors = {
-      metal: L.metal, metalDark: L.metalDark, handle: L.handle, glint: L.glint, accent: L.accent
-    }));
-    colors.facing = f.facing; colors.ext = f.extend || 0; colors.time = f.time;
-    const P = { f, j, s, L, col, ink, sil, acc: sil ? '#1d1d20' : L.accent };
-
-    if (f.alpha !== undefined && f.alpha < 1) ctx.globalAlpha = f.alpha;
-
-    // ---- behind everything: cloak, long hair, hood ----
-    if (acc.includes('cloak')) drawCloak(ctx, P);
-    if (acc.includes('longhair')) drawHair(ctx, P, false);
-    if (acc.includes('braids')) drawHair(ctx, P, true);
-
-    // ---- back layer: back arm, back leg (ink outline then colour) ----
-    // Brush-and-ink limbs: tapered filled strokes (thick at the body, thin
-    // at the hands and feet), a heavier ink edge on the shadow side.
-    const big = f.monsterArm || 0;
-    const armW = lw * (1 + big * 1.4);
-    const backArm = (w) => brush(ctx, j.shX, j.shY, w, j.eBx, j.eBy, w * 0.9, j.hBx, j.hBy, w * 0.7);
-    const backLeg = (w) => brush(ctx, j.hipX, j.hipY, w * 1.1, j.kBx, j.kBy, w * 0.95, j.ftBx, j.ftBy, w * 0.68);
-    inked(ctx, ink, back, lw, s, backLeg, backArm);
-
-    // off-hand weapon (dual wielders) sits behind the body
-    if (wpn.grip === 'dual') { glowOn(ctx, f, s); REP.drawWeapon(ctx, wpn, j.hBx, j.hBy, j.wBdx, j.wBdy, s, colors); glowOff(ctx, f); }
-
-    if (acc.includes('scarf')) drawScarf(ctx, P);
-
-    // ---- torso, front leg ----
-    const torso = (w) => brush(ctx, j.hipX, j.hipY, w * 1.12, j.shX, j.shY, w * (1.3 + (f.bulk || 0)), j.neckX, j.neckY, w * 0.72);
-    const frontLeg = (w) => brush(ctx, j.hipX, j.hipY, w * 1.12, j.kFx, j.kFy, w * 0.98, j.ftFx, j.ftFy, w * 0.7);
-    inked(ctx, ink, col, lw, s, torso, frontLeg);
-    if (!sil && !R.flat) {
-      shadeLimb(ctx, back, lw, j.hipX, j.hipY, j.shX, j.shY);
-      shadeLimb(ctx, back, lw, j.hipX, j.hipY, j.kFx, j.kFy);
-      hatch(ctx, ink, s, j.hipX, j.hipY, j.shX, j.shY, lw, f.time, 4);
-      hatch(ctx, ink, s, j.hipX, j.hipY, j.kFx, j.kFy, lw, f.time + 1.7, 3);
-    }
-    if (f.drawExtra) f.drawExtra(ctx, P, 'body');
-
-    const along = (k) => [j.hipX + (j.shX - j.hipX) * k, j.hipY + (j.shY - j.hipY) * k];
-    if (acc.includes('apron')) {
-      const [ax, ay] = along(0.75);
-      ctx.fillStyle = sil ? '#1a1a1d' : '#e9e3d8'; ctx.strokeStyle = ink; ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(ax - 5 * s, ay); ctx.lineTo(ax + 5 * s, ay);
-      ctx.lineTo(j.hipX + 8 * s, j.hipY + 20 * s); ctx.lineTo(j.hipX - 8 * s, j.hipY + 20 * s); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = P.acc; ctx.beginPath(); ctx.arc(j.hipX + 2 * s, j.hipY + 8 * s, 2.5 * s, 0, Math.PI * 2); ctx.fill();
-    }
-    if (acc.includes('sash')) {
-      const [sx1, sy1] = along(0.95), [sx2, sy2] = along(0.1);
-      ctx.strokeStyle = P.acc; ctx.lineWidth = 3.5 * s;
-      limb(ctx, sx1 - f.facing * 5 * s, sy1, sx2 + f.facing * 5 * s, sy2);
-      const sway = Math.sin(f.time * 4) * 3 * s;
-      limb(ctx, sx2 - f.facing * 2 * s, sy2, sx2 - f.facing * (10 * s) + sway, sy2 + 14 * s);
-    }
-    if (acc.includes('belt')) {
-      ctx.strokeStyle = P.acc; ctx.lineWidth = 3 * s;
-      const [bx, by] = along(0.12);
-      limb(ctx, bx - 6 * s, by + 1, bx + 6 * s, by - 1);
-    }
-    if (acc.includes('beads')) {
-      ctx.fillStyle = sil ? '#222' : '#7a1f12';
-      for (let i = 0; i < 7; i++) {
-        const a = Math.PI * (0.15 + i * 0.12);
-        ctx.beginPath(); ctx.arc(j.neckX + Math.cos(a) * 7 * s * f.facing, j.neckY + Math.sin(a) * 7 * s, 1.8 * s, 0, Math.PI * 2); ctx.fill();
-      }
-    }
-
-    // ---- head ----
-    drawHead(ctx, P);
-    if (f.drawExtra) f.drawExtra(ctx, P, 'head');
-
-    // ---- weapon then front arm ----
-    glowOn(ctx, f, s);
-    const tip = REP.drawWeapon(ctx, wpn, j.hFx, j.hFy, j.wdx, j.wdy, s, colors);
-    glowOff(ctx, f);
-    f.tipX = tip.x; f.tipY = tip.y;
-    const frontArm = (w) => {
-      const W = armW + (w - lw);
-      brush(ctx, j.shX, j.shY, W * 1.05, j.eFx, j.eFy, W * 0.92, j.hFx, j.hFy, W * (0.72 + big * 0.25));
-    };
-    inked(ctx, ink, f.armColor || col, lw, s, frontArm);
-    if (!sil && !R.flat) shadeLimb(ctx, back, armW, j.shX, j.shY, j.eFx, j.eFy);
-    if (f.drawExtra) f.drawExtra(ctx, P, 'arm');
-    if (wpn.draw !== 'fist' && wpn.draw !== 'none') {
-      ctx.fillStyle = col;
-      ctx.beginPath(); ctx.arc(j.hFx, j.hFy, lw * 0.62, 0, Math.PI * 2); ctx.fill();
-    }
-
-    if (acc.includes('pauldron')) {
-      const ang = Math.atan2(j.eFy - j.shY, j.eFx - j.shX);
-      const px = j.shX + Math.cos(ang) * 4 * s, py = j.shY + Math.sin(ang) * 4 * s;
-      ctx.save(); ctx.translate(px, py); ctx.rotate(ang);
-      ctx.fillStyle = sil ? '#1b1b1e' : L.metal; ctx.strokeStyle = ink; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(-6 * s, -6 * s); ctx.quadraticCurveTo(6 * s, -9 * s, 9 * s, 0); ctx.lineTo(-4 * s, 2 * s); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.restore();
-    }
-    // dizzy stars when guard-broken
-    if (f.state === 'stunned' && !sil) {
-      for (let i = 0; i < 3; i++) {
-        const a = f.time * 5 + i * 2.1;
-        const sx = j.headX + Math.cos(a) * 14 * s, sy = j.headY - j.headR - 6 * s + Math.sin(a) * 4 * s;
-        ctx.fillStyle = i % 2 ? '#e8c26a' : '#f2efe9';
-        star(ctx, sx, sy, 3.2 * s);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
+  /** Fighters are inked by the character-art module (js/inkart.js). */
+  function drawStickFigure(ctx, f, R) { REP.InkArt.draw(ctx, f, R); }
 
   const ZF0 = { x: 0, y: 0 };
-  /** Summoned (spectral) weapons: pale light with a soft glow, fading in and out. */
-  const SPECTRAL_COLORS = { metal: '#e6fbff', metalDark: '#5fb8e0', handle: '#8fe3ff', glint: '#ffffff', accent: '#8fe3ff' };
-  function glowOn(ctx, f, s) {
-    if (!(f.spectral > 0)) return;
-    ctx.save();
-    ctx.globalAlpha *= f.spectral;
-    ctx.shadowColor = '#8fe3ff'; ctx.shadowBlur = 14 * s;
-  }
-  function glowOff(ctx, f) { if (f.spectral > 0) ctx.restore(); }
-
   /** Time Lock: a pale clock-shell around the fighter, its hand counting down. */
   function drawTimeLock(ctx, f) {
     const s = f.scale, H = f.height, cy = -H * 0.5;
@@ -1044,259 +878,6 @@
     const n = String(Math.ceil(f.timeLock / 60));
     ctx.strokeText(n, 0, -H - 22 * s); ctx.fillStyle = '#8fe3ff'; ctx.fillText(n, 0, -H - 22 * s);
     ctx.restore();
-  }
-
-  const SIL_COLORS = { metal: '#1c1c1f', metalDark: '#111113', handle: '#141416', glint: '#26262a', accent: '#1d1d20' };
-
-  function star(ctx, x, y, r) {
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = i * Math.PI / 5 - Math.PI / 2, rr = i % 2 ? r * 0.45 : r;
-      ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    }
-    ctx.closePath(); ctx.fill();
-  }
-
-  function drawHead(ctx, P) {
-    const { f, j, s, L, col, ink, sil } = P;
-    const r = j.headR, x = j.headX, y = j.headY, fc = f.facing;
-    const tilt = f.pose.lean + f.pose.head + (f.pose.rot || 0);
-    const acc = L.accessories;
-    const lw = L.lineW * s;
-    const dark = sil ? '#121214' : '#0a0a0b';
-
-    if (acc.includes('hood')) {
-      ctx.fillStyle = sil ? '#141416' : (L.cloak || '#1c1919');
-      ctx.strokeStyle = sil ? ink : col; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(x, y - r * 0.1, r * 1.45, Math.PI * 0.5 + fc * 0.2, Math.PI * 2.5 + fc * 0.2);
-      ctx.lineTo(x - fc * r * 1.9, y + r * 1.1);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-    if (acc.includes('topknot') || acc.includes('bun') || acc.includes('hairpin')) {
-      ctx.fillStyle = sil ? '#151517' : '#050505';
-      const bx = x - fc * r * 0.45, by = y - r * 1.05;
-      ctx.beginPath(); ctx.arc(bx, by, r * (acc.includes('topknot') ? 0.38 : 0.55), 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = P.acc; ctx.lineWidth = 2 * s;
-      if (acc.includes('topknot')) limb(ctx, x - fc * r * 0.55, y - r * 0.75, x - fc * r * 1.0, y - r * 0.55);
-      if (acc.includes('hairpin')) {
-        limb(ctx, bx - r * 0.9, by - r * 0.5, bx + r * 0.8, by + r * 0.3);
-        limb(ctx, bx - r * 0.7, by + r * 0.5, bx + r * 0.9, by - r * 0.4);
-      }
-    }
-
-    const type = L.head;
-    if (type === 'helm' || type === 'crested' || type === 'horned') {
-      ctx.save();
-      ctx.translate(x, y); ctx.rotate(tilt * fc);
-      if (type === 'horned') {
-        ctx.fillStyle = sil ? '#1a1a1d' : '#e9e3d8'; ctx.strokeStyle = ink; ctx.lineWidth = 2;
-        for (const side of [-1, 1]) {
-          ctx.beginPath();
-          ctx.moveTo(side * r * 0.7, -r * 0.6);
-          ctx.quadraticCurveTo(side * r * 2.0, -r * 0.9, side * r * 1.7, -r * 2.1);
-          ctx.quadraticCurveTo(side * r * 1.45, -r * 1.2, side * r * 0.5, -r * 1.0);
-          ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-      }
-      if (type === 'crested') {
-        ctx.fillStyle = P.acc; ctx.strokeStyle = ink; ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(fc * r * 0.6, -r * 1.1);
-        ctx.quadraticCurveTo(0, -r * 2.4, -fc * r * 1.7, -r * 0.6);
-        ctx.lineTo(-fc * r * 1.2, -r * 0.6);
-        ctx.quadraticCurveTo(-fc * r * 0.2, -r * 1.5, fc * r * 0.2, -r * 1.1);
-        ctx.closePath(); ctx.fill(); ctx.stroke();
-      }
-      ctx.fillStyle = sil ? '#1b1b1e' : L.metal; ctx.strokeStyle = ink; ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(-r * 1.05, r * 1.0); ctx.lineTo(-r * 1.05, -r * 0.4);
-      ctx.quadraticCurveTo(-r * 1.05, -r * 1.25, 0, -r * 1.25);
-      ctx.quadraticCurveTo(r * 1.05, -r * 1.25, r * 1.05, -r * 0.4);
-      ctx.lineTo(r * 1.05, r * 1.0); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#050505';
-      ctx.fillRect(fc > 0 ? -r * 0.1 : -r * 1.0, -r * 0.2, r * 1.1, r * 0.28);
-      if (!sil) {
-        ctx.fillStyle = L.accent;
-        ctx.fillRect(fc > 0 ? r * 0.35 : -r * 0.75, -r * 0.16, r * 0.4, r * 0.2);
-        ctx.fillStyle = L.metalDark; ctx.fillRect(-r * 0.12, -r * 1.25, r * 0.24, r * 2.2);
-      }
-      ctx.restore();
-      if (acc.includes('crown')) drawCrown(ctx, P, x, y - r * 1.15, r);
-      return;
-    }
-
-    // round head (plain / sack / beak)
-    ctx.fillStyle = type === 'sack' ? (sil ? '#18181a' : '#a8916a') : dark;
-    ctx.strokeStyle = ink; ctx.lineWidth = lw + 3.5;
-    ctx.beginPath(); ctx.arc(x + 0.6 * s, y + 0.8 * s, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.fill();
-    ctx.strokeStyle = type === 'sack' ? (sil ? '#222' : '#cdb991') : col; ctx.lineWidth = lw * 0.85;
-    ctx.beginPath(); ctx.arc(x, y, r - 0.5, 0, Math.PI * 2); ctx.stroke();
-
-    if (sil) { headExtras(ctx, P, x, y, r, fc); return; }
-
-    if (type === 'sack') {
-      // stitched mouth and button eyes
-      ctx.strokeStyle = '#2a1a10'; ctx.lineWidth = 1.5 * s;
-      limb(ctx, x - fc * r * 0.1, y + r * 0.35, x + fc * r * 0.75, y + r * 0.25);
-      for (let i = 0; i < 4; i++) {
-        const sx = x + fc * r * (0.05 + i * 0.2);
-        limb(ctx, sx, y + r * 0.18, sx, y + r * 0.45);
-      }
-      ctx.strokeStyle = L.accent; ctx.lineWidth = 2 * s;
-      const ex = x + fc * r * 0.4, ey = y - r * 0.2;
-      limb(ctx, ex - 3 * s, ey - 3 * s, ex + 3 * s, ey + 3 * s);
-      limb(ctx, ex - 3 * s, ey + 3 * s, ex + 3 * s, ey - 3 * s);
-      // tied top
-      ctx.strokeStyle = '#cdb991'; ctx.lineWidth = 2 * s;
-      limb(ctx, x - fc * r * 0.2, y - r * 0.95, x - fc * r * 0.6, y - r * 1.5);
-      limb(ctx, x - fc * r * 0.2, y - r * 0.95, x + fc * r * 0.1, y - r * 1.55);
-    } else if (type === 'beak') {
-      ctx.fillStyle = '#d9d4cb'; ctx.strokeStyle = ink; ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x + fc * r * 0.5, y - r * 0.15);
-      ctx.quadraticCurveTo(x + fc * r * 1.8, y + r * 0.2, x + fc * r * 2.3, y + r * 0.95);
-      ctx.quadraticCurveTo(x + fc * r * 1.4, y + r * 0.7, x + fc * r * 0.5, y + r * 0.6);
-      ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = L.accent;
-      ctx.beginPath(); ctx.arc(x + fc * r * 0.35, y - r * 0.25, r * 0.28, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#050505'; ctx.lineWidth = 1; ctx.stroke();
-    } else if (type !== 'void') {
-      // eye slash
-      ctx.strokeStyle = L.accent; ctx.lineWidth = 2.2 * s;
-      limb(ctx, x + fc * r * 0.15, y - r * 0.12, x + fc * r * 0.7, y - r * 0.02);
-    }
-    headExtras(ctx, P, x, y, r, fc);
-  }
-
-  function headExtras(ctx, P, x, y, r, fc) {
-    const { f, s, L, ink, sil } = P;
-    const acc = L.accessories;
-    const A = P.acc;
-    if (acc.includes('mask')) {
-      ctx.fillStyle = sil ? '#18181a' : '#1a1718';
-      ctx.beginPath(); ctx.arc(x, y, r - 1, -0.1 * fc + (fc > 0 ? 0 : Math.PI), (fc > 0 ? Math.PI : 0) + 0.1 * fc, fc < 0); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = A; ctx.lineWidth = 1.5 * s;
-      limb(ctx, x - r * 0.9, y + r * 0.05, x + r * 0.9, y + r * 0.05);
-    }
-    if (acc.includes('veil')) {
-      ctx.fillStyle = sil ? 'rgba(30,30,33,0.8)' : 'rgba(232,194,106,0.55)';
-      const sway = Math.sin(f.time * 3) * 2 * s;
-      ctx.beginPath();
-      ctx.moveTo(x - fc * r * 0.2, y - r * 0.05);
-      ctx.lineTo(x + fc * r * 1.15, y - r * 0.05);
-      ctx.lineTo(x + fc * r * 0.95 + sway, y + r * 1.4);
-      ctx.lineTo(x + fc * r * 0.05 + sway, y + r * 1.2);
-      ctx.closePath(); ctx.fill();
-    }
-    if (acc.includes('bandana')) {
-      ctx.strokeStyle = A; ctx.lineWidth = 3.5 * s;
-      limb(ctx, x - r * 0.95, y - r * 0.45, x + r * 0.95, y - r * 0.45);
-      const sway = Math.sin(f.time * 6) * 3 * s;
-      ctx.lineWidth = 2.5 * s;
-      limb(ctx, x - fc * r, y - r * 0.45, x - fc * r * 2.0, y - r * 0.1 + sway, x - fc * r * 2.6, y + r * 0.3 + sway);
-    }
-    if (acc.includes('mohawk')) {
-      ctx.fillStyle = A;
-      for (let i = 0; i < 5; i++) {
-        const a = -Math.PI * (0.18 + i * 0.16) * 1 + (fc < 0 ? 0 : 0);
-        const ang = fc > 0 ? -Math.PI + (i + 0.5) * Math.PI / 5 : -(i + 0.5) * Math.PI / 5;
-        const bx = x + Math.cos(ang) * r, by = y + Math.sin(ang) * r;
-        ctx.beginPath();
-        ctx.moveTo(bx - 2.5 * s, by + 1); ctx.lineTo(x + Math.cos(ang) * r * 1.8, y + Math.sin(ang) * r * 1.8); ctx.lineTo(bx + 2.5 * s, by + 1);
-        ctx.closePath(); ctx.fill();
-        void a;
-      }
-    }
-    if (acc.includes('bald') && !sil) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5 * s;
-      ctx.beginPath(); ctx.arc(x, y, r * 0.6, -Math.PI * 0.8, -Math.PI * 0.55); ctx.stroke();
-    }
-    if (acc.includes('hat')) {
-      ctx.fillStyle = sil ? '#141416' : '#141313'; ctx.strokeStyle = sil ? ink : P.col; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(x, y - r * 0.7, r * 2.1, r * 0.35, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x - r * 0.9, y - r * 0.75); ctx.lineTo(x - r * 0.7, y - r * 1.8); ctx.lineTo(x + r * 0.7, y - r * 1.8); ctx.lineTo(x + r * 0.9, y - r * 0.75); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = A; ctx.fillRect(x - r * 0.85, y - r * 1.05, r * 1.7, r * 0.25);
-    }
-    if (acc.includes('tophat')) {
-      ctx.fillStyle = sil ? '#141416' : '#0d0c0c'; ctx.strokeStyle = sil ? ink : P.col; ctx.lineWidth = 1.5;
-      ctx.beginPath(); ctx.ellipse(x, y - r * 0.75, r * 1.4, r * 0.28, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillRect(x - r * 0.8, y - r * 2.6, r * 1.6, r * 1.85); ctx.strokeRect(x - r * 0.8, y - r * 2.6, r * 1.6, r * 1.85);
-      ctx.fillStyle = A; ctx.fillRect(x - r * 0.8, y - r * 1.1, r * 1.6, r * 0.28);
-    }
-    if (acc.includes('crown')) drawCrown(ctx, P, x, y - r * 0.9, r);
-  }
-
-  function drawCrown(ctx, P, x, y, r) {
-    const { sil, ink } = P;
-    ctx.fillStyle = sil ? '#1b1b1e' : P.acc; ctx.strokeStyle = sil ? ink : '#050505'; ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(x - r * 1.0, y);
-    for (let i = 0; i <= 4; i++) {
-      const px = x - r * 1.0 + i * r * 0.5;
-      ctx.lineTo(px, y - (i % 2 ? r * 0.55 : r * 1.05));
-    }
-    ctx.lineTo(x + r * 1.0, y);
-    ctx.closePath(); ctx.fill(); ctx.stroke();
-  }
-
-  function drawHair(ctx, P, braids) {
-    const { f, j, s, sil, L } = P;
-    const fc = f.facing, t = f.time;
-    const x = j.headX, y = j.headY, r = j.headR;
-    ctx.strokeStyle = sil ? '#141416' : (L.hair || (L.hairShade || (L.hairShade = shade(L.accent === '#d0142c' ? '#8a1020' : L.accent, -0.25))));
-    ctx.lineWidth = (braids ? 4.5 : 6) * s;
-    const count = braids ? 1 : 3;
-    for (let i = 0; i < count; i++) {
-      const sway = Math.sin(t * 3 + i) * 3 * s - clamp(f.vx * fc, -3, 3) * 2 * s;
-      ctx.beginPath();
-      ctx.moveTo(x - fc * r * (0.3 + i * 0.2), y - r * 0.6);
-      ctx.quadraticCurveTo(x - fc * r * (1.6 + i * 0.3) + sway * 0.4, y + r * 0.4, x - fc * r * (1.3 + i * 0.35) + sway, y + r * (2.2 + i * 0.2));
-      ctx.stroke();
-    }
-    if (braids) {
-      ctx.fillStyle = sil ? '#141416' : P.acc;
-      const sway = Math.sin(t * 3) * 3 * s;
-      ctx.beginPath(); ctx.arc(x - fc * r * 1.3 + sway, y + r * 2.3, 2.5 * s, 0, Math.PI * 2); ctx.fill();
-    }
-  }
-
-  function drawScarf(ctx, P) {
-    const { f, j, s } = P;
-    const fc = f.facing, t = f.time;
-    const speed = clamp(Math.abs(f.vx) / 3, 0, 1.5);
-    ctx.strokeStyle = P.acc; ctx.lineWidth = 3.5 * s;
-    for (let tail = 0; tail < 2; tail++) {
-      ctx.beginPath();
-      ctx.moveTo(j.neckX, j.neckY + 1);
-      let px = j.neckX, py = j.neckY + 1;
-      for (let i = 1; i <= 5; i++) {
-        const wave = Math.sin(t * 7 + i * 0.9 + tail * 1.7) * (2 + i * 0.9);
-        px -= fc * (5 + speed * 2.5) * s;
-        py += (2.2 - speed * 0.8 + tail * 0.9) * s + wave * 0.35;
-        ctx.lineTo(px, py + wave * 0.4);
-      }
-      ctx.stroke();
-    }
-  }
-
-  function drawCloak(ctx, P) {
-    const { f, j, s, L, sil, ink } = P;
-    const fc = f.facing, t = f.time;
-    const sway = Math.sin(t * 2.5) * 3 - clamp(f.vx * fc, -3, 3) * 3;
-    ctx.fillStyle = sil ? '#141416' : (L.cloak || L.accent);
-    ctx.strokeStyle = ink; ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(j.shX + fc * 3 * s, j.shY - 2 * s);
-    ctx.lineTo(j.shX - fc * 7 * s, j.shY);
-    ctx.quadraticCurveTo(j.hipX - fc * (18 + sway) * s, j.hipY, j.hipX - fc * (16 + sway) * s, j.hipY + 34 * s);
-    ctx.lineTo(j.hipX - fc * (4 + sway * 0.3) * s, j.hipY + 30 * s);
-    ctx.lineTo(j.hipX + fc * 2 * s, j.hipY);
-    ctx.closePath();
-    ctx.fill(); ctx.stroke();
   }
 
   REP.Renderer = Renderer;

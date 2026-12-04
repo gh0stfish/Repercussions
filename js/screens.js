@@ -417,6 +417,8 @@
           el('div', { class: 'kicker', text: unlocked ? (C.starterIds.includes(id) ? 'STARTER' : 'COLLECTED') : 'LOCKED' }),
           el('h3', { class: 'opp-name', text: d.name }),
           el('div', { class: 'opp-title', text: d.title }),
+          isBoss && unlocked ? el('div', { class: 'cd-forms' }, ['The Human', 'The Monstrous Arm', 'The True Monster'].map((label, i) =>
+            el('figure', { class: 'cd-form' }, [portrait(id, 'cd-form-art', { form: i, pose: 'idle' }), el('figcaption', { text: (i + 1) + ' · ' + label })]))) : null,
           el('div', { class: 'tags' }, [
             el('span', { class: 'tag', text: wp.name }),
             el('span', { class: 'tag', text: d.style }),
