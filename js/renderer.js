@@ -157,15 +157,17 @@
       ctx.fillStyle = g;
       ctx.fillRect(-300, FLOOR_BACK, this.viewW + 600, bottom - FLOOR_BACK);
       // perspective seams: flagstones (or roof tiles) that recede to a vanishing point
-      const vpX = this.viewW / 2, step = F.tiles ? 46 : 96;
+      // floor kinds: stone flags (default), roof tiles, planks, or plain ground (sand, grass, snow)
+      const kind = F.kind || (F.tiles ? 'tiles' : 'stone'), plain = kind === 'plain';
+      const vpX = this.viewW / 2, step = kind === 'tiles' ? 46 : kind === 'planks' ? 170 : 96;
       const start = Math.floor((this.camX - this.viewW * 1.5) / step) * step;
       ctx.strokeStyle = F.seam; ctx.lineWidth = 1.2;
       ctx.beginPath();
-      for (let wx = start; wx < this.camX + this.viewW * 1.5; wx += step) {
+      if (!plain) for (let wx = start; wx < this.camX + this.viewW * 1.5; wx += step) {
         const bx = this.sx(wx);
         ctx.moveTo(bx, FLOOR_BACK); ctx.lineTo(vpX + (bx - vpX) * 1.6, FLOOR_FRONT + 60);
       }
-      const rows = F.tiles ? 7 : 5;
+      const rows = plain ? 0 : kind === 'tiles' ? 7 : kind === 'planks' ? 11 : 5;
       for (let i = 1; i <= rows; i++) {
         const y = FLOOR_BACK + Math.pow(i / rows, 1.5) * (FLOOR_FRONT + 60 - FLOOR_BACK);
         ctx.moveTo(-this.viewW, y); ctx.lineTo(this.viewW * 2, y);
@@ -173,6 +175,14 @@
       ctx.stroke();
       // worn highlights on alternate stones
       ctx.fillStyle = F.glint;
+      if (plain) {
+        // soft drifts and ripples instead of stones
+        for (let wx = start; wx < this.camX + this.viewW * 1.5; wx += step) {
+          const h = REP.U.mulberry32(Math.round(wx) * 13 + 7)();
+          const y = FLOOR_BACK + 6 + h * (FLOOR_FRONT - FLOOR_BACK + 20), bx = this.sx(wx) + h * 40, k = 1 + (y - FLOOR_BACK) / 260;
+          ctx.beginPath(); ctx.ellipse(vpX + (bx - vpX) * k, y, 60 * k, 3 * k, 0, 0, Math.PI * 2); ctx.fill();
+        }
+      } else
       for (let wx = start, n = 0; wx < this.camX + this.viewW * 1.5; wx += step, n++) {
         if ((n * 7) % 3) continue;
         const bx = this.sx(wx), w = step * 0.8;
@@ -180,6 +190,18 @@
         ctx.moveTo(bx, FLOOR_BACK + 2); ctx.lineTo(bx + w, FLOOR_BACK + 2);
         ctx.lineTo(vpX + (bx + w - vpX) * 1.25, FLOOR_BACK + 40); ctx.lineTo(vpX + (bx - vpX) * 1.25, FLOOR_BACK + 40);
         ctx.fill();
+      }
+      if (F.cracks) {
+        // glowing fissures in the rock
+        ctx.strokeStyle = F.cracks; ctx.lineWidth = 1.6; ctx.globalAlpha = 0.55 + 0.15 * Math.sin(performance.now() / 600);
+        for (let wx = Math.floor((this.camX - this.viewW) / 230) * 230; wx < this.camX + this.viewW; wx += 230) {
+          const r = REP.U.mulberry32(Math.round(wx) * 31 + 5);
+          let x = this.sx(wx) + r() * 120, y = FLOOR_BACK + 4 + r() * 30;
+          ctx.beginPath(); ctx.moveTo(x, y);
+          for (let i = 0; i < 5; i++) { x += (r() - 0.3) * 40; y += 8 + r() * 18; ctx.lineTo(vpX + (x - vpX) * (1 + (y - FLOOR_BACK) / 300), y); }
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
       }
       if (F.runes) {
         // a faint summoning circle under the boss arena's centre
@@ -237,7 +259,16 @@
           continue;
         }
         ctx.beginPath();
-        if (kind === 'spears') {
+        if (kind === 'grass') {
+          for (let k = 0; k < 9; k++) {
+            const bx = x + k * 7, hh = 26 + ((h * 97 + k * 0.37) % 1) * 34, lean = (k - 4) * 3;
+            ctx.moveTo(bx - 2.5, base); ctx.quadraticCurveTo(bx + lean * 0.3, base - hh * 0.6, bx + lean, base - hh); ctx.lineTo(bx + 2.5, base);
+          }
+          ctx.moveTo(x + 120, base);
+        } else if (kind === 'bones') {
+          ctx.ellipse(x + 20, base - 12, 16, 13, 0, 0, Math.PI * 2); ctx.rect(x + 10, base - 4, 20, 8);
+          ctx.moveTo(x + 60, base - 4); ctx.lineTo(x + 140, base - 16 - h * 10); ctx.lineTo(x + 142, base - 8 - h * 10); ctx.lineTo(x + 60, base + 4);
+        } else if (kind === 'spears') {
           ctx.moveTo(x, base); ctx.lineTo(x + 30, base - 52 - h * 30); ctx.lineTo(x + 36, base - 50 - h * 30); ctx.lineTo(x + 12, base);
           ctx.moveTo(x + 50, base); ctx.quadraticCurveTo(x + 90, base - 28, x + 140, base);
         } else if (kind === 'tiles') {
@@ -255,12 +286,13 @@
     /* ---------- ambient particles ---------- */
     updateAmbient() {
       const type = this.arena.ambient, list = this.ambient;
-      const max = type === 'rain' ? 70 : 34;
+      const max = type === 'rain' || type === 'snow' ? 70 : type === 'sand' ? 50 : type === 'fireflies' ? 26 : 34;
       while (list.length < max) list.push(this.spawnAmbient(type, true));
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         p.x += p.vx; p.y += p.vy; p.life++;
-        if (type !== 'rain' && type !== 'embers') p.x += Math.sin(p.life * 0.03 + p.seed) * 0.4;
+        if (type !== 'rain' && type !== 'embers' && type !== 'sand') p.x += Math.sin(p.life * 0.03 + p.seed) * (type === 'fireflies' ? 0.7 : 0.4);
+        if (type === 'fireflies') p.y += Math.cos(p.life * 0.021 + p.seed) * 0.35;
         if (p.y > this.viewH + 10 || p.y < -20 || p.x < -40 || p.x > this.viewW + 40) list[i] = this.spawnAmbient(type, false);
       }
     },
@@ -275,7 +307,13 @@
         p.ember = Math.random() < 0.4;
         if (p.ember) { p.y = initial ? Math.random() * H : H + 5; p.vx = 0.3 + Math.random() * 0.6; p.vy = -0.6 - Math.random(); }
         else { p.y = initial ? Math.random() * H : -10; p.vx = 0.5 + Math.random() * 0.5; p.vy = 0.3 + Math.random() * 0.4; }
-      } else if (type === 'motes') { p.y = initial ? Math.random() * H : H + 5; p.vx = (Math.random() - 0.5) * 0.3; p.vy = -0.2 - Math.random() * 0.35; }
+      } else if (type === 'snow') { p.y = initial ? Math.random() * H : -10; p.vx = (Math.random() - 0.6) * 0.5; p.vy = 0.5 + Math.random() * 0.8; }
+      else if (type === 'sand') { p.x = initial ? Math.random() * W : -30; p.y = Math.random() * H; p.vx = 3 + Math.random() * 3; p.vy = 0.1 + Math.random() * 0.3; }
+      else if (type === 'fireflies') { p.y = H * 0.3 + Math.random() * H * 0.55; p.vx = (Math.random() - 0.5) * 0.3; p.vy = (Math.random() - 0.5) * 0.2; }
+      else if (type === 'leaves') { p.y = initial ? Math.random() * H : -10; p.vx = 0.6 + Math.random() * 0.8; p.vy = 0.6 + Math.random() * 0.6; }
+      else if (type === 'spray') { p.y = initial ? Math.random() * H : H + 5; p.vx = 0.2 + Math.random() * 0.4; p.vy = -0.3 - Math.random() * 0.5; p.r = 2 + Math.random() * 5; }
+      else if (type === 'souls') { p.y = initial ? Math.random() * H : H + 5; p.vx = (Math.random() - 0.5) * 0.3; p.vy = -0.3 - Math.random() * 0.5; p.r = 2 + Math.random() * 3; }
+      else if (type === 'motes' || type === 'motesGold') { p.y = initial ? Math.random() * H : H + 5; p.vx = (Math.random() - 0.5) * 0.3; p.vy = -0.2 - Math.random() * 0.35; }
       else { p.y = initial ? Math.random() * H : -10; p.vx = (Math.random() - 0.5) * 0.2; p.vy = 0.15 + Math.random() * 0.25; }
       return p;
     },
@@ -294,6 +332,13 @@
           else if (type === 'petals') { ctx.fillStyle = 'rgba(208,20,44,0.7)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 1.8, p.r, p.life * 0.05 + p.seed, 0, Math.PI * 2); ctx.fill(); }
           else if (type === 'ash' || (type === 'embersAsh' && !p.ember)) { ctx.fillStyle = 'rgba(214,208,198,0.4)'; ctx.fillRect(p.x, p.y, p.r * 0.9, p.r * 0.7); }
           else if (type === 'embersAsh') { ctx.fillStyle = `rgba(255,${120 + (p.seed * 15) | 0},60,${0.4 + 0.3 * Math.sin(p.life * 0.12 + p.seed)})`; ctx.fillRect(p.x, p.y, p.r * 0.8, p.r * 0.8); }
+          else if (type === 'snow') { ctx.fillStyle = 'rgba(240,246,255,0.7)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.8, 0, Math.PI * 2); ctx.fill(); }
+          else if (type === 'sand') { ctx.fillStyle = 'rgba(236,206,160,0.35)'; ctx.fillRect(p.x, p.y, 4 + p.r * 3, 1); }
+          else if (type === 'fireflies') { const a = 0.35 + 0.35 * Math.sin(p.life * 0.08 + p.seed * 3); ctx.fillStyle = `rgba(220,255,140,${a * 0.25})`; ctx.beginPath(); ctx.arc(p.x, p.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = `rgba(240,255,170,${a})`; ctx.fillRect(p.x - 1, p.y - 1, 2.2, 2.2); }
+          else if (type === 'leaves') { ctx.fillStyle = 'rgba(120,150,70,0.7)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 2.4, p.r * 0.9, p.life * 0.04 + p.seed, 0, Math.PI * 2); ctx.fill(); }
+          else if (type === 'spray') { ctx.fillStyle = 'rgba(240,248,248,0.12)'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); }
+          else if (type === 'souls') { ctx.fillStyle = `rgba(200,210,255,${0.12 + 0.1 * Math.sin(p.life * 0.04 + p.seed)})`; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r, p.r * 2.2, 0, 0, Math.PI * 2); ctx.fill(); }
+          else if (type === 'motesGold') { ctx.fillStyle = `rgba(${p.seed > 3 ? '255,210,110' : '140,255,220'},${0.3 + 0.25 * Math.sin(p.life * 0.05 + p.seed)})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.8, 0, Math.PI * 2); ctx.fill(); }
           else if (type === 'motes') { ctx.fillStyle = `rgba(${p.seed > 3 ? '255,60,110' : '170,90,255'},${0.25 + 0.25 * Math.sin(p.life * 0.05 + p.seed)})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.8, 0, Math.PI * 2); ctx.fill(); }
           else { ctx.fillStyle = 'rgba(232,194,106,0.25)'; ctx.fillRect(p.x, p.y, p.r * 0.8, p.r * 0.8); }
         }

@@ -143,9 +143,9 @@
           return;
         }
         const spam = SPAM_DMG[att.spamP || 0];
-        def.stamina = Math.max(0, def.stamina - move.guardDamage * spam * (has(def, 'collector') ? 0.7 : 1));
+        def.stamina = Math.max(0, def.stamina - move.guardDamage * spam * (has(def, 'collector') ? 0.7 : 1) * (has(att, 'godslayer') ? 1.5 : 1));
         def.staminaDelay = 45;
-        def.hp = Math.max(1, def.hp - Math.round(move.damage * 0.12 * spam)); // chip damage
+        def.hp = Math.max(1, def.hp - Math.round(move.damage * (has(att, 'radiant') ? 0.36 : 0.12) * spam)); // chip damage
         def.takeBlock(move.blockstun, att.facing * move.knockback * 0.55, move.kind === 'heavy');
         att.vx = -att.facing * (1.6 + (att.spamP || 0) * 0.9); // a read guard shoves a spammer away
         game.hitstop = Math.max(game.hitstop, move.kind === 'heavy' ? 6 : 3);
@@ -157,7 +157,7 @@
       }
 
       // Super armor: absorbs the blow during a heavy wind-up.
-      if (def.state === 'attack' && def.move && def.move.armor && def.stateTime <= def.move.armor) {
+      if (def.state === 'attack' && def.move && def.move.armor && def.stateTime <= def.move.armor && !has(att, 'godslayer')) {
         const dmg = Math.round(move.damage * 0.55);
         def.hp = Math.max(0, def.hp - dmg);
         def.flash = 6;
@@ -178,7 +178,7 @@
       let route = null;
       const chained = game.combo && game.combo.by === att.side && game.combo.timer > 0 ? game.combo.hits : 0;
       if (att.riposteT > 0) { route = 'RIPOSTE'; mul *= 1.3; att.riposteT = 0; }
-      else if (att.fromDodge) { const whiff = def.state === 'attack' && def.phase === 'recovery'; route = whiff ? 'DODGE PUNISH' : 'DODGE STRIKE'; mul *= whiff ? 1.35 : 1.1; }
+      else if (att.fromDodge) { const whiff = def.state === 'attack' && def.phase === 'recovery'; route = whiff ? 'DASH PUNISH' : 'DASH STRIKE'; mul *= whiff ? 1.35 : 1.1; }
       else if (att.finisher && move.kind === 'heavy' && chained >= 2) { route = 'FINISHER'; mul *= 1.25; }
       else if (move.antiAir && !def.grounded) { route = 'ANTI-AIR'; mul *= 1.2; }
       else if (move.low && att.route === 'low' && move.kind === 'heavy') route = 'LOW CHAIN';
@@ -189,14 +189,22 @@
         const tipDist = Math.abs(def.x - att.x) / (move.hitbox.x1 * att.scale);
         if (tipDist > 0.72) { clean = true; mul *= 1.15; }
       }
+      if (att.fromDodge && has(att, 'phantom')) mul *= 1.35;
+      if (has(att, 'reaper') && def.hp < def.maxHp / 3) mul *= 1.5;
+      if (has(att, 'godslayer')) mul *= 1.15;
+      let shock = 0;
+      if (has(att, 'storm')) shock = move.kind === 'heavy' ? 26 : 12;
       mul *= SPAM_DMG[att.spamP || 0]; // spammed attacks hit softer
       mul *= att.dmgMul || 1;
-      const dmg = Math.max(1, Math.round(move.damage * scaling * mul));
+      const dmg = Math.max(1, Math.round(move.damage * scaling * mul + shock * scaling * (att.dmgMul || 1)));
       def.hp = Math.max(0, def.hp - dmg);
       def.comboTaken++;
       att.moveHit = true;
       game.registerHit(att, def, dmg);
-      if (has(att, 'lifesteal') || has(att, 'collector')) att.hp = Math.min(att.maxHp, att.hp + Math.round(dmg * 0.2));
+      const leech = has(att, 'vampiric') ? 0.33 : has(att, 'lifesteal') || has(att, 'collector') ? 0.2 : has(att, 'radiant') ? 0.08 : 0;
+      if (leech) att.hp = Math.min(att.maxHp, att.hp + Math.round(dmg * leech));
+      if (has(att, 'ignite')) def.burn = 90;
+      if (shock && fx) fx.zap(cx, cz, ch, att.weapon.crackle || '#9fe2ff');
       if (has(att, 'bleed') && (clean || counter || move.kind === 'heavy' || move.comboIndex >= 2)) def.bleed = 70;
       if (game.track) { if (counter) game.track(att.side, 'counters'); if (route) game.track(att.side, 'routes'); }
       if (counter) game.popText(def, has(att, 'precision') ? 'PRECISION COUNTER' : 'COUNTER', '#e8c26a');
@@ -205,7 +213,7 @@
       // Heavyweight: shrugs off knockback, recovers sooner from light hits.
       const heavyweight = has(def, 'heavyweight');
       const kb = move.knockback * (heavyweight ? 0.65 : 1);
-      const stun = Math.round(move.stun * (heavyweight && move.kind === 'light' ? 0.78 : 1));
+      const stun = Math.round(move.stun * (heavyweight && move.kind === 'light' ? 0.78 : 1)) + (shock && move.kind === 'heavy' ? 6 : 0);
 
       if (move.realityBreak && att.bossCtl) att.bossCtl.onRealityHit();
       if (def.hp <= 0) {

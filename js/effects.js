@@ -123,6 +123,20 @@
       this.add({ type: 'spark', x: f.x + rand(-8, 8), z: f.z, h: f.y + f.height * rand(0.4, 0.75), vx: rand(-0.6, 0.6), vh: rand(0, 1.2), max: 26, color: '#d0142c', size: 2.6 });
     }
 
+    /** A flicker of flame from a burning fighter. */
+    burn(f) {
+      this.add({ type: 'spark', x: f.x + rand(-12, 12), z: f.z, h: f.y + f.height * rand(0.2, 0.8), vx: rand(-0.5, 0.5), vh: rand(1.5, 3), max: rand(14, 22), color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd27a', size: rand(1.8, 3) });
+    }
+    /** A lightning arc thrown off a hit. */
+    zap(x, z, h, color) {
+      color = color || '#9fe2ff';
+      this.add({ type: 'ring', x, z, h, max: 8, size: 40, color });
+      for (let i = 0; i < (this.lowQuality ? 5 : 10); i++) {
+        const a = rand(0, Math.PI * 2), sp = rand(4, 9);
+        this.add({ type: 'spark', x, z, h, vx: Math.cos(a) * sp, vh: Math.sin(a) * sp, max: rand(6, 12), color: i % 2 ? '#ffffff' : color, size: rand(1.2, 2.4) });
+      }
+    }
+
     dust(x, z, n = 8, power = 1) {
       if (this.lowQuality) n = Math.ceil(n / 2);
       for (let i = 0; i < n; i++) {
@@ -203,13 +217,13 @@
         const bx = j.hFx + j.wdx * len * baseK, by = j.hFy + j.wdy * len * baseK;
         const ext = tr.style === 'smear' ? 1.12 : 1;
         const tx = j.hFx + j.wdx * len * ext, ty = j.hFy + j.wdy * len * ext;
-        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: f.look.trail || f.look.accent || tr.color, style: tr.style, width: tr.width });
+        list.push({ bx: f.x + bx, bh: f.y - by, tx: f.x + tx, th: f.y - ty, z: f.z, age: 0, heavy: m.kind === 'heavy', color: (tr.force && tr.color) || f.look.trail || f.look.accent || tr.color, style: tr.style, width: tr.width });
         if (tr.embers && !this.lowQuality && Math.random() < (m.kind === 'heavy' ? 0.9 : 0.45)) {
-          this.add({ type: 'spark', x: f.x + tx, z: f.z, h: f.y - ty, vx: -j.wdx * 1.5 + rand(-1, 1), vh: rand(0, 2), max: rand(10, 18), color: Math.random() < 0.5 ? '#ff7a2a' : '#ffd27a', size: rand(1.5, 2.6) });
+          this.add({ type: 'spark', x: f.x + tx, z: f.z, h: f.y - ty, vx: -j.wdx * 1.5 + rand(-1, 1), vh: rand(0, 2), max: rand(10, 18), color: tr.force ? (Math.random() < 0.5 ? tr.color : '#ffffff') : Math.random() < 0.5 ? '#ff7a2a' : '#ffd27a', size: rand(1.5, 2.6) });
         }
         if (f.weapon.grip === 'dual') {
           const ox = j.hBx + j.wBdx * len, oy = j.hBy + j.wBdy * len;
-          list.push({ bx: f.x + j.hBx + j.wBdx * len * 0.3, bh: f.y - (j.hBy + j.wBdy * len * 0.3), tx: f.x + ox, th: f.y - oy, z: f.z, age: 0, heavy: false, color: f.look.trail || f.look.accent, off: true });
+          list.push({ bx: f.x + j.hBx + j.wBdx * len * 0.3, bh: f.y - (j.hBy + j.wBdy * len * 0.3), tx: f.x + ox, th: f.y - oy, z: f.z, age: 0, heavy: false, color: (tr.force && tr.color) || f.look.trail || f.look.accent, off: true });
         }
       }
       for (let i = list.length - 1; i >= 0; i--) if (++list[i].age > 9) list.splice(i, 1);

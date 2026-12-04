@@ -122,8 +122,9 @@
       this.grabbedBy = null;
       this.lastHitHeavy = false;
       this.bodyRot = 0;
-      this.bleed = 0;
+      this.bleed = 0; this.burn = 0;
       this.swift = this.weapon.specials.includes('swift');
+      this.phantom = this.weapon.specials.includes('phantom');
 
       this.time = Math.random() * 10;
       this.seed = Math.random() * 6;
@@ -194,6 +195,7 @@
       if (s !== 'attack') { this.queued = null; this.queuedT = 0; }
       this.state = s;
       this.stateTime = 0;
+      if (s !== 'dash') this.dashStrike = null;
     }
 
     get grounded() { return this.y <= 0.001; }
@@ -201,6 +203,7 @@
       if (this.untouchable) return true;
       if (this.state === 'scripted' && this.script && this.script.invuln && this.script.invuln(this.stateTime)) return true;
       if (this.state === 'dodge') return this.stateTime >= DODGE.invuln[0] && this.stateTime <= DODGE.invuln[1];
+      if (this.state === 'dash' && this.dashStrike) return true;
       return !!INVULNERABLE[this.state] || (this.state === 'dash' && this.stateTime < (this.dashFrames > MOVE.dashFrames ? 13 : 9));
     }
     get canAct() { return !!FREE[this.state] || this.state === 'block'; }
@@ -301,9 +304,11 @@
 
       // ---- dodge: committed evasion; the tail can be cancelled into a strike ----
       if (st === 'dodge') {
-        if (this.stateTime >= DODGE.cancel) {
-          if (src.consume('light')) { this.startAttack(this.moves.light[0], 0, { fromDodge: true }); return; }
-          if (this.heavyCooldown <= 0 && src.consume('heavy')) { this.startAttack(this.moves.heavy, 0, { fromDodge: true }); return; }
+        // Strike out of a dodge: a DASH STRIKE that bursts back into the lane
+        // and closes the distance, slipping past long-range pokes on the way.
+        if (this.stateTime >= DODGE.out - 1) {
+          if (src.consume('light')) { this.startDashStrike(this.moves.light[0], opp); return; }
+          if (this.heavyCooldown <= 0 && src.consume('heavy')) { this.startDashStrike(this.moves.heavy, opp); return; }
         }
         return;
       }
@@ -461,11 +466,37 @@
       this.setState('dodge');
       this.dodgeDir = dir > 0 ? 1 : -1;
       this.vx *= 0.25;
-      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost) * this.staMul);
-      this.staminaDelay = 30;
-      this.dodgeCool = DODGE.frames + DODGE.cooldown;
+      if (!this.phantom) {
+        this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost) * this.staMul);
+        this.staminaDelay = 30;
+      }
+      this.dodgeCool = DODGE.frames + Math.round(DODGE.cooldown * (this.phantom ? 0.5 : 1));
       this.sfx('dodge');
       if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 5, 0.7);
+    }
+
+    /**
+     * Dash strike: out of a dodge, cut straight at the opponent and strike.
+     * The dash covers up to ~260 units, stops at striking distance, and is
+     * untouchable until the blow comes out, so a fighter poking from range
+     * can be punished on reaction.
+     */
+    startDashStrike(move, opp) {
+      if (opp && opp.x !== this.x) this.facing = opp.x > this.x ? 1 : -1;
+      this.stamina = Math.max(0, this.stamina - 6 * this.staMul);
+      const G = REP.Game;
+      const reach = ((move.hitbox && move.hitbox.x1) || 40) * this.scale * 0.72;
+      const gap = opp ? Math.abs(opp.x - this.x) - reach : 0;
+      if (gap <= 24) { this.startAttack(move, 0, { fromDodge: true }); return; }
+      // run in first (untouchable), then strike on arrival
+      this.setState('dash');
+      this.dashDir = this.facing;
+      this.dashStyle = 'run';
+      this.dashFrames = 99;
+      this.dashStrike = { opp, move, reach, max: 20 };
+      this.sfx('dash');
+      if (G && G.effects) G.effects.dust(this.x, this.z, 8, 1);
+      if (G && G.popText && gap > 90) G.popText(this, 'DASH STRIKE', '#e8c26a');
     }
 
     /** Kept for older callers: a sidestep is now the front/back dodge. */
@@ -495,10 +526,13 @@
 
     /** Attacker whose blow was parried: knocked off balance, open to a punish. */
     parried(heavy) {
+      // half a second off balance (a little more for a parried heavy): the
+      // defender is free to start their own attack first
       this.hitHigh = true;
-      this.setState('hitstun');
-      this.stunFrames = heavy ? 30 : 22;
+      this.setState('stunned');
+      this.stunFrames = heavy ? 36 : 30;
       this.vx = -this.facing * 2.2;
+      this.dashStrike = null;
       this.lastHitHeavy = false;
       this.move = null;
       this.flash = 3;
@@ -553,6 +587,12 @@
         this.bleed--;
         if (this.hp > 1 && this.bleed % 4 === 0) this.hp -= 1;
         if (this.bleed % 9 === 0 && REP.Game.effects) REP.Game.effects.drip(this);
+      }
+      // burning (ignite): a little faster than a bleed, also never lethal
+      if (this.burn > 0) {
+        this.burn--;
+        if (this.hp > 1 && this.burn % 3 === 0) this.hp -= 1;
+        if (this.burn % 4 === 0 && REP.Game.effects) REP.Game.effects.burn(this);
       }
       // health "ghost" drains slowly behind real damage
       if (this.hpGhost > this.hp) this.hpGhost = Math.max(this.hp, this.hpGhost - this.maxHp * 0.004);
@@ -617,7 +657,6 @@
         case 'attack': {
           const m = this.move;
           const total = m.startup + m.active + m.recovery;
-          // lunge forward around the strike
           if (m.lunge && t >= m.startup - 3 && t <= m.startup + m.active) {
             this.vx = this.facing * m.lunge;
           } else if (this.grounded) this.vx *= 0.75;
@@ -657,6 +696,14 @@
           break;
         case 'dash': {
           // burst, then ease off; the tail hands its momentum to walking
+          if (this.dashStrike) {
+            const D = this.dashStrike, o = D.opp;
+            const gap = o ? Math.abs(o.x - this.x) - D.reach : 0;
+            this.vx = this.facing * clamp(gap, 4, D.max);
+            if (t % 2 === 0 && REP.Game.effects) REP.Game.effects.dust(this.x - this.facing * 10, this.z, 2, 0.5);
+            if (gap <= 10 || t >= 16) { this.vx = this.facing * Math.min(6, Math.max(0, gap)); this.startAttack(D.move, 0, { fromDodge: true }); }
+            break;
+          }
           const k = Math.min(1, t / this.dashFrames);
           const prof = t < 2 ? 0.85 + 0.15 * t : Math.pow(1 - k, 1.6);
           if (this.dashDir) this.vx = this.dashDir * this.dashV * prof;

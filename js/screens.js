@@ -219,7 +219,7 @@
       onFightEnd(res) {
         const back = () => REP.UI.go('campaign');
         const oppDef = REP.Characters.get(res.opts.p2);
-        const coins = REP.Profile.award(REP.Profile.reward(res, res.stats, { mode: 'campaign', boss: !!res.opts.boss, difficulty: res.opts.difficulty, base: res.opts.boss ? 400 : 60 }));
+        const coins = REP.Profile.award(REP.Profile.reward(res, res.stats, { mode: 'campaign', difficulty: res.opts.difficulty, bonus: res.opts.boss ? 15 : 0 }));
         if (res.playerWon) {
           const r = REP.Campaign.recordWin();
           const st = REP.Storage.getStats(); st.wins++; REP.Storage.saveStats(st);
@@ -316,7 +316,11 @@
         // ---- arena ----
         body.append(el('div', { class: 'section-label', text: 'Arena' }));
         const arenas = el('div', { class: 'arena-row' });
-        Object.values(REP.Renderer.ARENAS).forEach((a) => {
+        // the classic arenas, then every Story arena the player has travelled to
+        const reached = REP.Story ? REP.Story.reachedArenas() : [];
+        const list = REP.Stages.CLASSIC.concat(reached.filter((id) => !REP.Stages.CLASSIC.includes(id)));
+        const hidden = (REP.Stages.WORLD || []).filter((id) => !list.includes(id)).length;
+        list.map((id) => REP.Renderer.ARENAS[id]).filter(Boolean).forEach((a) => {
           const c = el('canvas', { class: 'arena-thumb' });
           const btn = el('button', { class: 'arena-card' + (a.id === st.arena ? ' selected' : '') }, [c, el('span', { text: a.name })]);
           btn.addEventListener('click', () => { st.arena = a.id; this.render(); });
@@ -324,6 +328,7 @@
           requestAnimationFrame(() => drawArenaThumb(c, a));
         });
         body.append(arenas);
+        if (hidden) body.append(el('p', { class: 'arena-hint dim', text: `${hidden} more arenas are waiting to be found in Story mode.` }));
 
         // ---- difficulty & rounds ----
         const seg = (label, options, value, onPick) => el('div', { class: 'seg-group' }, [
@@ -597,7 +602,7 @@
     const owner = Object.values(REP.Characters.all).find((d) => d.weapon === wp.id);
     const L = owner ? owner.look : REP.Characters.get('duelist').look;
     const col = have ? { metal: L.metal, metalDark: L.metalDark, handle: L.handle, glint: L.glint, accent: L.accent, facing: 1, ext: 1, time: 0 }
-      : { metal: '#232327', metalDark: '#18181b', handle: '#1d1d20', glint: '#2a2a2e', accent: '#202024', facing: 1, ext: 1, time: 0 };
+      : { noTint: true, metal: '#232327', metalDark: '#18181b', handle: '#1d1d20', glint: '#2a2a2e', accent: '#202024', facing: 1, ext: 1, time: 0 };
     const reach = (wp.length || 50) + (['spear', 'glaive', 'halberd'].includes(wp.draw) ? 30 : 10) + (wp.draw === 'scythe' ? 10 : 0);
     const s = Math.min(2.2, (c.width * 0.8) / Math.max(30, reach) / 1.0);
     g.lineCap = 'round'; g.lineJoin = 'round';

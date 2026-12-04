@@ -436,6 +436,7 @@
           el('div', { class: 'sc-info' }, [
             el('b', { text: opp.name }),
             el('span', { text: `${REP.Weapons[opp.weapon].name} · ${REP.Arts.of(opp).name}` }),
+            el('span', { class: 'sc-arena', text: '⛰ ' + ((REP.Stages.ARENAS[S.arenaFor(s.stage, s.fight)] || {}).name || '') }),
             S.CHAMPION_CHI[oppId] && champFight ? el('span', { class: 'chi-tag', text: 'Chi: ' + REP.Chi.POWERS[S.CHAMPION_CHI[oppId]].name }) : null
           ])
         ]),
@@ -455,7 +456,7 @@
       const s = S.get();
       const champ = S.isChampionFight(s);
       const g = s.stage;
-      const rw = P().reward(res, res.stats, { mode: 'story', boss: !!res.opts.boss, difficulty: res.opts.difficulty, base: res.opts.boss ? 800 : champ ? 120 + g * 10 : 30 + g * 4 });
+      const rw = P().reward(res, res.stats, { mode: 'story', difficulty: res.opts.difficulty, mul: champ && !res.opts.boss ? 2 : 1, bonus: res.opts.boss ? 40 : 0, bonusLabel: 'The Collector falls' });
       const coins = P().award(rw);
       const spec = P().spec(s.fighter);
       if (res.playerWon) {
@@ -487,7 +488,7 @@
    * FORGE — create and edit your two fighters
    * ================================================================= */
   const forge = {
-    slot: 'custom1', spec: null, preview: null,
+    slot: 'custom1', spec: null, preview: null, group: 'fighter',
     enter(opts) {
       REP.Screens.Portraits.clear();
       if (opts && opts.slot) { this.slot = opts.slot; this.spec = null; }
@@ -534,25 +535,55 @@
       const nameIn = el('input', { class: 'text-input', type: 'text', maxlength: '18', value: spec.name, 'aria-label': 'Fighter name' });
       nameIn.addEventListener('input', () => { spec.name = nameIn.value.trim() || 'Wanderer'; });
 
+      const gearRow = (slot) => row(Pr.SLOT_NAMES[slot], Pr.shopGear(slot).map((g) => {
+        const own = Pr.ownsGear(slot, g.id);
+        const perk = [g.hp ? `+${Math.round(g.hp * 100)}% hp` : '', g.spd ? `${g.spd > 0 ? '+' : ''}${Math.round(g.spd * 100)}% spd` : ''].filter(Boolean).join(' ');
+        const b = opt(g.name, spec[slot] === g.id, own ? null : `Blacksmith · ${coinTag(g.price)}`, () => (own ? set(slot, g.id) : REP.UI.go('smith', { tab: slot, focus: g.id })), perk || null);
+        b.classList.add('rar-' + Pr.rarity(g.price).toLowerCase());
+        return b;
+      }));
+      const swatches = (title, key, list) => row(title, list.map((c) => { const b = opt('', (spec[key] || (key === 'trim' ? spec.accent : null)) === c, null, () => set(key, c)); b.classList.add('swatch'); b.style.setProperty('--sw', c); b.title = title; return b; }));
+      const GROUPS = {
+        fighter: ['Fighter', () => [
+          el('div', { class: 'forge-row' }, [el('div', { class: 'section-label', text: 'Name' }), nameIn]),
+          row('Body type', Object.keys(Pr.BODIES).map((k) => opt(Pr.BODIES[k].name, spec.body === k, null, () => set('body', k), Pr.BODIES[k].desc.split('.')[0]))),
+          row('Weapon (most expensive first)', Pr.shopWeapons().map((id) => {
+            const own = Pr.ownsWeapon(id), price = Pr.WEAPON_PRICE[id] || 0;
+            const b = opt(REP.Weapons[id].name, spec.weapon === id, own ? null : `Blacksmith · ${coinTag(Pr.weaponPrice(id))}`, () => (own ? set('weapon', id) : REP.UI.go('smith', { tab: 'weapons', focus: id })));
+            b.classList.add('rar-' + Pr.rarity(price).toLowerCase());
+            return b;
+          })),
+          row('Fighting style (suits your body and weapon)', legal.map((id) => {
+            const own = Pr.ownsStyle(id);
+            return opt(REP.Arts.ARTS[id].name, spec.art === id, own ? null : `Dojo · ${coinTag(Pr.STYLE_PRICE)}`, () => (own ? set('art', id) : REP.UI.go('dojo', { focus: id })), REP.Arts.ARTS[id].origin);
+          }))
+        ]],
+        head: ['Head', () => [gearRow('hair'), swatches('Hair colour', 'hairColor', Pr.HAIR_COLORS), gearRow('head'), gearRow('face'), swatches('Eyes', 'eyes', Pr.EYE_COLORS)]],
+        body: ['Body', () => [gearRow('torso'), gearRow('shoulders'), gearRow('arms'), gearRow('belt')]],
+        legs: ['Legs', () => [gearRow('lower'), gearRow('feet')]],
+        back: ['Back & aura', () => [gearRow('back'), gearRow('aura')]],
+        colours: ['Colours', () => [
+          swatches('Signature colour', 'accent', Pr.ACCENTS), swatches('Trim (sashes, capes, banners)', 'trim', Pr.ACCENTS),
+          swatches('Cloth', 'cloth', Pr.CLOTHS), swatches('Skin', 'skin', Pr.SKINS), gearRow('finish')
+        ]]
+      };
+      if (!GROUPS[this.group]) this.group = 'fighter';
+      const random = () => {
+        // a random look from what this fighter already owns
+        const r = (list) => list[Math.floor(Math.random() * list.length)];
+        for (const slot of Pr.SLOTS) { const own = Pr.GEAR[slot].filter((g) => Pr.ownsGear(slot, g.id)); if (own.length) spec[slot] = r(own).id; }
+        spec.accent = r(Pr.ACCENTS); spec.trim = r(Pr.ACCENTS); spec.cloth = r(Pr.CLOTHS);
+        spec.hairColor = r(Pr.HAIR_COLORS); spec.eyes = r(Pr.EYE_COLORS); spec.skin = r(Pr.SKINS);
+        this.render();
+      };
+
       const right = el('div', { class: 'forge-right' }, [
         el('div', { class: 'forge-slots' }, [fighterSelect(this.slot, (id) => { this.slot = id; this.spec = P().spec(id); this.render(); })]),
-        el('div', { class: 'forge-row' }, [el('div', { class: 'section-label', text: 'Name' }), nameIn]),
-        row('Body type', Object.keys(Pr.BODIES).map((k) => opt(Pr.BODIES[k].name, spec.body === k, null, () => set('body', k), Pr.BODIES[k].desc.split('.')[0]))),
-        row('Weapon', Pr.shopWeapons().map((id) => {
-          const own = Pr.ownsWeapon(id);
-          return opt(REP.Weapons[id].name, spec.weapon === id, own ? null : `Blacksmith · ${coinTag(Pr.weaponPrice(id))}`, () => (own ? set('weapon', id) : REP.UI.go('smith', { tab: 'weapons', focus: id })));
-        })),
-        row('Fighting style (suits your body and weapon)', legal.map((id) => {
-          const own = Pr.ownsStyle(id);
-          return opt(REP.Arts.ARTS[id].name, spec.art === id, own ? null : `Dojo · ${coinTag(Pr.STYLE_PRICE)}`, () => (own ? set('art', id) : REP.UI.go('dojo', { focus: id })), REP.Arts.ARTS[id].origin);
-        })),
-        ...Pr.SLOTS.map((slot) => row(Pr.SLOT_NAMES[slot], Pr.GEAR[slot].map((g) => {
-          const own = Pr.ownsGear(slot, g.id);
-          const perk = [g.hp ? `+${Math.round(g.hp * 100)}% hp` : '', g.spd ? `${Math.round(g.spd * 100)}% spd` : ''].filter(Boolean).join(' ');
-          return opt(g.name, spec[slot] === g.id, own ? null : `Blacksmith · ${coinTag(g.price)}`, () => (own ? set(slot, g.id) : REP.UI.go('smith', { tab: slot, focus: g.id })), perk || null);
-        }))),
-        row('Colour', Pr.ACCENTS.map((c) => { const b = opt('', spec.accent === c, null, () => set('accent', c)); b.classList.add('swatch'); b.style.setProperty('--sw', c); return b; })),
-        row('Cloth', Pr.CLOTHS.map((c) => { const b = opt('', spec.cloth === c, null, () => set('cloth', c)); b.classList.add('swatch'); b.style.setProperty('--sw', c); return b; })),
+        el('div', { class: 'tab-row forge-tabs' }, [
+          ...Object.keys(GROUPS).map((g) => el('button', { class: 'tab' + (g === this.group ? ' on' : ''), text: GROUPS[g][0], onclick: () => { this.group = g; this.render(); } })),
+          el('button', { class: 'tab subtle', text: '⚄ Random look', title: 'Mix the pieces you own at random', onclick: random })
+        ]),
+        ...GROUPS[this.group][1](),
         el('div', { class: 'btn-row forge-save' }, [
           el('button', { class: 'btn primary big', text: Pr.created(this.slot) ? 'Save fighter' : 'Create fighter', onclick: () => {
             Pr.saveSpec(spec);
@@ -597,13 +628,13 @@
             el('div', { class: 'kicker', text: 'MASTER' }), el('h3', { text: d.name }),
             el('p', { class: 'lead dim', text: m === 'duelist' ? 'Teaches speed, precision and the sword.' : 'Teaches patience, armour and the hammer.' }),
             el('div', { class: 'btn-row' }, [
-              el('button', { class: 'btn', text: 'Spar', title: 'A gentle bout. Wins pay a few coins.', onclick: () => this.fight(m, false) }),
+              el('button', { class: 'btn', text: 'Spar', title: 'A gentle bout. A win pays 1 coin.', onclick: () => this.fight(m, false) }),
               el('button', { class: 'btn primary', text: beaten ? 'Fight for real again' : 'Fight for real', title: 'Full strength. Very dangerous.', onclick: () => {
                 const key = 'master:' + m;
                 Dialogue.play(key, () => this.fight(m, true));
               } })
             ]),
-            el('small', { class: 'dim', text: beaten ? 'Defeated for real. Rematches pay 150 ◈.' : 'Beat them for real: 600 ◈.' })
+            el('small', { class: 'dim', text: beaten ? 'Defeated for real. Rematches pay 5 ◈.' : 'Beat them for real: 40 ◈.' })
           ])
         ]);
       }));
@@ -649,7 +680,7 @@
             return el('div', { class: 'style-card' + (on ? ' owned focus' : '') }, [
               el('b', { text: pw.name }), el('p', { text: pw.desc }),
               own ? el('button', { class: 'btn' + (on ? ' primary' : ''), text: on ? 'Equipped' : 'Equip', onclick: () => { const sp = Pr.spec(this.who); sp.chi = id; Pr.saveSpec(sp); this.render(); } })
-                : el('button', { class: 'btn', disabled: Pr.coins() < 250 ? true : null, text: `Learn · ${coinTag(250)}`, onclick: () => { if (Pr.buy('style', 'chi:' + id, 250)) this.render(); } })
+                : el('button', { class: 'btn', disabled: Pr.coins() < Pr.CHI_PRICE ? true : null, text: `Learn · ${coinTag(Pr.CHI_PRICE)}`, onclick: () => { if (Pr.buy('style', 'chi:' + id, Pr.CHI_PRICE)) this.render(); } })
             ]);
           }))
         ]);
@@ -672,12 +703,12 @@
       let scene = null;
       if (res.playerWon && real) {
         const first = !(s.masters && s.masters[master]);
-        rw = { total: first ? 600 : 150, lines: [[first ? 'The master falls' : 'Master rematch', first ? 600 : 150]] };
+        rw = { total: first ? 40 : 5, lines: [[first ? 'The master falls' : 'Master rematch', first ? 40 : 5]] };
         s.masters = s.masters || {}; s.masters[master] = true; REP.Story.save(s);
         if (first) scene = 'beat:' + master;
       } else if (res.playerWon) {
-        rw = { total: 25, lines: [['Sparring', 25]] };
-      } else rw = { total: 5, lines: [['Lessons learned', 5]] };
+        rw = { total: 1, lines: [['Sparring', 1]] };
+      } else rw = { total: 0, lines: [], note: 'Lessons are free. Coins are not.' };
       const coins = P().award(rw);
       return {
         title: res.playerWon ? (real ? 'The master falls' : 'Good spar') : 'Back to training',
@@ -719,14 +750,14 @@
         Pr.shopWeapons().forEach((id) => {
           const w = REP.Weapons[id], own = Pr.ownsWeapon(id), price = Pr.weaponPrice(id);
           const sp = (w.specials || []).map((k) => (REP.SPECIALS[k] ? REP.SPECIALS[k].name : k)).join(', ');
-          list.append(this.card(w.name, w.desc, `Range ${w.stats.range} · Speed ${w.stats.speed} · Damage ${w.stats.damage}${sp ? ' · ' + sp : ''}`, own, price, id, () => Pr.buy('weapon', id, price)));
+          list.append(this.card(w.name, w.desc, `Range ${w.stats.range} · Speed ${w.stats.speed} · Damage ${w.stats.damage}${sp ? ' · ' + sp : ''}`, own, price, id, () => Pr.buy('weapon', id, price), Pr.rarity(Pr.WEAPON_PRICE[id] || 0)));
         });
       } else {
         const slot = this.tab;
-        Pr.GEAR[slot].forEach((g) => {
+        Pr.shopGear(slot).forEach((g) => {
           const own = Pr.ownsGear(slot, g.id);
-          const perk = [g.hp ? `+${Math.round(g.hp * 100)}% health` : '', g.spd ? `${Math.round(g.spd * 100)}% speed` : ''].filter(Boolean).join(' · ') || 'Looks only';
-          list.append(this.card(g.name, '', perk, own, g.price, g.id, () => Pr.buy('gear', slot + ':' + g.id, g.price)));
+          const perk = [g.hp ? `+${Math.round(g.hp * 100)}% health` : '', g.spd ? `${g.spd > 0 ? '+' : ''}${Math.round(g.spd * 100)}% speed` : ''].filter(Boolean).join(' · ') || 'Looks only';
+          list.append(this.card(g.name, '', perk, own, g.price, g.id, () => Pr.buy('gear', slot + ':' + g.id, g.price), Pr.rarity(g.price)));
         });
       }
       body.append(el('div', { class: 'smith' }, [
@@ -737,7 +768,7 @@
         ])
       ]));
     },
-    card(name, desc, stats, own, price, id, buy) {
+    card(name, desc, stats, own, price, id, buy, rar) {
       const Pr = P();
       const on = this.try && this.try.id === id;
       const equip = () => {
@@ -748,8 +779,8 @@
         if (!legal.includes(sp.art)) sp.art = legal.find((a) => Pr.ownsStyle(a)) || legal[0] || 'brawler';
         Pr.saveSpec(sp); this.try = null; this.render();
       };
-      const c = el('div', { class: 'shop-card' + (own ? ' owned' : '') + (on ? ' focus' : '') }, [
-        el('b', { text: name }),
+      const c = el('div', { class: 'shop-card' + (own ? ' owned' : '') + (on ? ' focus' : '') + (rar ? ' rar-' + rar.toLowerCase() : '') }, [
+        el('div', { class: 'card-head' }, [el('b', { text: name }), rar ? el('span', { class: 'rarity', text: rar }) : null]),
         desc ? el('p', { text: desc }) : null,
         el('small', { class: 'dim', text: stats }),
         el('div', { class: 'btn-row' }, [

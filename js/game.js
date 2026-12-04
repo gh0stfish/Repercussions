@@ -345,7 +345,7 @@
       REP.Input.releaseAll();
       const keys = REP.Input.usingTouch ? '' :
         '<p class="pause-keys"><b>A</b>/<b>D</b> move · <b>W</b>/<b>Space</b> jump · <b>S</b> crouch · double-tap <b>A</b>/<b>D</b> dash<br><b>Q</b> dodge back · <b>E</b> dodge front · <b>J</b> light · <b>K</b> heavy · <b>L</b> block · <b>I</b> grab · <b>H</b> hitboxes</p>' +
-        '<p class="pause-keys pause-routes"><b>S+J</b> low strike · <b>S+K</b> low reap · <b>back+K</b> rising strike · <b>S+L</b> low guard · string <b>J J J</b> then <b>K</b> on hit = finisher · strike out of a dodge = dodge strike · strike after a parry = riposte</p>';
+        '<p class="pause-keys pause-routes"><b>S+J</b> low strike · <b>S+K</b> low reap · <b>back+K</b> rising strike · <b>S+L</b> low guard · string <b>J J J</b> then <b>K</b> on hit = finisher · strike out of a dodge = dash strike (closes the gap) · strike after a parry = riposte (parry stuns for ½ s)</p>';
       const modal = el('div', { class: 'game-modal' }, [
         el('div', { class: 'modal-card' }, [
           el('h3', { text: 'Paused' }),

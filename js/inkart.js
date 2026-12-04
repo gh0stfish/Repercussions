@@ -504,8 +504,8 @@
   /* ------------------------------------------------------------------
    * Weapon: inked by stamping a dark copy around it, then the colours.
    * ------------------------------------------------------------------ */
-  const INK_COLORS = { metal: INK, metalDark: INK, handle: INK, glint: INK, accent: INK, facing: 1, ext: 0, time: 0 };
-  const RIM_COLORS = { metal: RIM, metalDark: RIM, handle: RIM, glint: RIM, accent: RIM, facing: 1, ext: 0, time: 0 };
+  const INK_COLORS = { noTint: true, metal: INK, metalDark: INK, handle: INK, glint: INK, accent: INK, facing: 1, ext: 0, time: 0 };
+  const RIM_COLORS = { noTint: true, metal: RIM, metalDark: RIM, handle: RIM, glint: RIM, accent: RIM, facing: 1, ext: 0, time: 0 };
   const STAMP = [1, 0, -1, 0, 0, 1, 0, -1];
   // under sustained load (slow phones) the outline drops to two diagonal stamps
   const STAMP_LITE = [0.8, 0.8, -0.8, -0.8];
@@ -547,8 +547,8 @@
     return p;
   }
 
-  const SPECTRAL = { metal: '#e6fbff', metalDark: '#5fb8e0', handle: '#8fe3ff', glint: '#ffffff', accent: '#8fe3ff' };
-  const SIL_W = { metal: '#1c1c1f', metalDark: '#111113', handle: '#141416', glint: '#26262a', accent: '#1d1d20' };
+  const SPECTRAL = { noTint: true, metal: '#e6fbff', metalDark: '#5fb8e0', handle: '#8fe3ff', glint: '#ffffff', accent: '#8fe3ff' };
+  const SIL_W = { noTint: true, metal: '#1c1c1f', metalDark: '#111113', handle: '#141416', glint: '#26262a', accent: '#1d1d20' };
 
   /* Silhouettes (locked portraits, the menu hero) must hide every colour,
    * including the ones designs paint directly, so the context is wrapped and
@@ -2313,126 +2313,485 @@
 
   /* ---------------- CUSTOM FIGHTERS ----------------
    * Built from the creator's choices: body type sets the proportions, and
-   * each equipment slot adds its own layer (hair or helm, top, legs, back,
-   * shoulders, arms). Designs are cached per spec. */
+   * each slot adds its own layer (hair, headwear, face, torso, shoulders,
+   * arms, belt, legs, feet, back, metal finish and aura) in the fighter's
+   * own colours. Designs are cached per look. */
   const CUSTOM_BUILD = {
     s: { head: 0.97, arm: 0.84, leg: 0.86, hand: 0.9, foot: 0.9, waist: 2.3, belly: 2.3, chest: 3.0, sh: 2.7, wBack: 2.3, bBack: 2.1, cBack: 2.7, sBack: 2.5 },
     m: { head: 1.0, arm: 0.95, leg: 0.95, waist: 2.8, belly: 2.9, chest: 3.8, sh: 3.3, wBack: 2.8, bBack: 2.6, cBack: 3.3, sBack: 3.0 },
     l: { head: 1.04, arm: 1.25, leg: 1.2, hand: 1.25, foot: 1.2, waist: 4.4, belly: 5.0, chest: 6.0, sh: 5.0, wBack: 4.2, bBack: 4.4, cBack: 5.2, sBack: 4.8 }
   };
+  const LOOK_KEYS = ['body', 'hair', 'hairColor', 'head', 'face', 'torso', 'lower', 'belt', 'feet', 'back', 'shoulders', 'arms', 'finish', 'aura', 'cloth', 'accent', 'trim', 'eyes', 'skin'];
+  const BONE = '#d9d0bf', GOLD = '#e8c26a', LEATHER = '#3a2618';
+  const AURA_COL = { embers: '#ff7a2a', frost: '#bfe8ff', petals: '#ff9ac8', sparks: '#9fe2ff', shadow: '#3a2a4a', blood: '#a3101f', gold: GOLD, void: '#6b4cff' };
+  const FINISH_FALLBACK = { metal: '#3a3d45', hi: '#9aa0aa' };
+  function darker(v, k) {
+    const q = rgbOf(v); if (!q) return v;
+    return `rgb(${Math.round(q[0] * k)},${Math.round(q[1] * k)},${Math.round(q[2] * k)})`;
+  }
   const customCache = new Map();
-  function customDesign(spec) {
-    const key = [spec.body, spec.head, spec.torso, spec.lower, spec.back, spec.shoulders, spec.arms, spec.cloth, spec.accent].join('|');
+  function customDesign(raw) {
+    const Pr = REP.Profile;
+    const spec = Pr && Pr.normalize ? Pr.normalize(raw) : raw;
+    let key = '';
+    for (const k of LOOK_KEYS) key += spec[k] + '|';
     let d = customCache.get(key);
     if (d) return d;
-    const cl = spec.cloth || '#1d1d21';
+    const fin = (Pr && Pr.gearItem ? Pr.gearItem('finish', spec.finish) : null) || FINISH_FALLBACK;
+    const H = spec.head, F = spec.face, T = spec.torso, L = spec.lower, BK = spec.back, SH = spec.shoulders, AR = spec.arms;
+    const trim = spec.trim || spec.accent, trimDeep = deepen(trim);
+    const big = spec.body === 'l';
+    const covered = H === 'hood' || H === 'greathelm';           // hair hidden
+    const FULL_MASK = ['oni', 'kitsune', 'skull', 'void'].includes(F); // these draw their own eyes
+    const auraCol = AURA_COL[spec.aura];
     d = {
       build: Object.assign({}, CUSTOM_BUILD[spec.body] || CUSTOM_BUILD.m),
-      cloth: cl, cloth2: '#3a3a40', metal: '#3a3d45', metalHi: '#9aa0aa', hair: '#141216', eye: '#ffffff', alt: '#e8e2d8',
+      body: spec.skin || BODY, backCol: spec.skin && spec.skin !== BODY ? darker(spec.skin, 0.62) : BACK,
+      cloth: spec.cloth || '#1d1d21', cloth2: '#3a3a40', metal: fin.metal, metalHi: fin.hi,
+      hair: spec.hairColor || '#141216', eye: spec.eyes || '#ffffff', alt: '#e8e2d8', accent2: trim,
+      keep: [fin.hi, spec.hairColor, trim, trimDeep, BONE, GOLD, auraCol].filter(Boolean),
+      fxBack: auraCol ? (A, P) => aura(spec.aura, auraCol, A, P) : null,
       behind(A, P) {
-        const s = A.s;
-        if (spec.head === 'long') strand('hair', J.headX - 5 * s, J.headY - 2 * s, 5, 26, -0.6, 1, 4.2, 1.8, P.hair, P.rim, { sway: 0.2, sf: 3 });
-        if (spec.head === 'bandana') strand('band', J.headX - 7 * s, J.headY - 3 * s, 4, 14, -1, 0.4, 2.2, 1.2, P.accent, P.rim, { sway: 0.35, sf: 5 });
-        if (spec.shoulders !== 'none') pauldron(false, spec.body === 'l' ? 7 : 5.8, P.metal, P.rimBack, spec.shoulders === 'spiked' ? 2 : 0, null);
-        if (spec.back === 'cape') cape('cp', { len: 34, w0: 10, w1: 16, fill: P.cloth, line: P.rim, jag: 0, lining: P.accent, n: 6 });
-        if (spec.back === 'cloak') cape('cp', { len: 46, w0: 12, w1: 22, fill: '#16151a', line: P.rim, jag: 4, n: 6, stiff: 0.07 });
-        if (spec.back === 'scarf') scarf('sc', P.accent, 40, 4, P.rim);
-      },
-      armB(A, P) {
-        if (spec.arms === 'bracers') armTube(false, 1.3, 1.95, 4.6, 4.2, P.metal, P.rimBack);
-      },
-      lower(A, P) {
-        const L = spec.lower;
-        if (L !== 'longrobe') {
-          legTube(false, 6.5, 6.6, 7.6, L === 'hakama' ? 0.85 : 0.75, P.cloth, P.rimBack);
-          legTube(true, 6.5, 6.6, 7.6, L === 'hakama' ? 0.85 : 0.75, P.cloth, P.rim);
+        const s = A.s, hr = spec.hair;
+        // flowing hair and headwear tails
+        if (!covered) {
+          if (hr === 'long') strand('hair', J.headX - 5 * s, J.headY - 2 * s, 5, 26, -0.6, 1, 4.2, 1.8, P.hair, P.rim, { sway: 0.2, sf: 3 });
+          if (hr === 'ponytail') strand('pony', J.headX - 7 * s, J.headY - 4 * s, 5, 22, -1, 0.6, 3.2, 1.2, P.hair, P.rim, { sway: 0.35, sf: 4 });
+          if (hr === 'braids') {
+            strand('br1', J.headX - 6 * s, J.headY + 1 * s, 5, 24, -0.4, 1, 2.2, 1.4, P.hair, P.rim, { sway: 0.2, sf: 3.2 });
+            strand('br2', J.headX - 3 * s, J.headY + 2 * s, 5, 22, -0.2, 1, 2.2, 1.4, P.hair, P.rimBack, { sway: 0.22, sf: 3.6, ph: 1.3 });
+          }
+          if (hr === 'wild') strand('mane', J.headX - 6 * s, J.headY - 1 * s, 4, 16, -1, 0.5, 6, 2, P.hair, P.rim, { sway: 0.3, sf: 3.5 });
         }
-        if (L === 'greaves') { armorShin(false, P); armorShin(true, P); }
+        if (H === 'bandana') strand('band', J.headX - 7 * s, J.headY - 3 * s, 4, 14, -1, 0.4, 2.2, 1.2, P.accent, P.rim, { sway: 0.35, sf: 5 });
+        if (H === 'headband') strand('hb', J.headX - 7 * s, J.headY - 4 * s, 5, 20, -1, 0.3, 1.6, 1.1, trim, null, { sway: 0.45, sf: 5.5 });
+        if (H === 'turban') strand('tb', J.headX - 7 * s, J.headY - 2 * s, 4, 14, -1, 0.9, 2.6, 1.6, trimDeep, P.rim, { sway: 0.25, sf: 3 });
+        // things worn on the back
+        if (BK === 'wings') wings(A, P);
+        if (BK === 'banner') banner(A, P, trim, trimDeep);
+        if (BK === 'scabbard') {
+          sp(0.95, -(A.B.sBack + 1) * s); const x1 = PX - 4 * s, y1 = PY - 6 * s;
+          sp(0.05, -(A.B.wBack + 3) * s);
+          limb('#1a120c', P.rim, x1, y1, 3.4 * s, PX - 10 * s, PY + 6 * s, 3 * s);
+          disc(x1, y1, 2.2 * s, P.metalHi, null);
+          limb(P.metal, null, PX - 10 * s, PY + 6 * s, 3.4 * s, PX - 12 * s, PY + 8.5 * s, 2 * s);
+        }
+        if (SH !== 'none' && SH !== 'cloth') pauldronOf(false, A, P);
+        if (SH === 'cloth') pauldron(false, big ? 6.4 : 5.4, P.cloth, P.rimBack, 0, null);
+        if (BK === 'cape') cape('cp', { len: 34, w0: 10, w1: 16, fill: P.cloth, line: P.rim, jag: 0, lining: trim, n: 6 });
+        if (BK === 'cloak') cape('cp', { len: 46, w0: 12, w1: 22, fill: '#16151a', line: P.rim, jag: 4, n: 6, stiff: 0.07 });
+        if (BK === 'royal') cape('cp', { len: 54, w0: 13, w1: 24, fill: trimDeep, line: P.rim, jag: 0, lining: GOLD, n: 7, stiff: 0.08 });
+        if (BK === 'scarf') scarf('sc', trim, 40, 4, P.rim);
+        if (BK === 'shield') {
+          sp(0.62, -(A.B.cBack + 2.5) * s);
+          const r = (big ? 11 : 9.5) * s;
+          disc(PX, PY, r, '#2a1d14', P.rim);
+          disc(PX, PY, r * 0.82, null, P.metal, 1.6 * s);
+          const ctx = A.ctx; ctx.strokeStyle = trimDeep; ctx.lineWidth = 2.2 * s;
+          ctx.beginPath(); ctx.moveTo(PX - r * 0.8, PY); ctx.lineTo(PX + r * 0.8, PY); ctx.moveTo(PX, PY - r * 0.8); ctx.lineTo(PX, PY + r * 0.8); ctx.stroke();
+          disc(PX, PY, 2.6 * s, P.metalHi, P.rim, A.rw * 0.6);
+        }
+      },
+      armB(A, P) { armWear(false, A, P); },
+      lower(A, P) {
+        const s = A.s;
+        const tube = (wHem, len, fill) => { legTube(false, 6.5, 6.6, wHem, len, fill, P.rimBack); legTube(true, 6.5, 6.6, wHem, len, fill, P.rim); };
+        if (L === 'trousers' || L === 'wrapped' || L === 'loincloth') tube(7.6, 0.75, P.cloth);
+        if (L === 'hakama') tube(7.6, 0.85, P.cloth);
+        if (L === 'shorts') { thigh(false, 0.62, P.cloth, P.rimBack); thigh(true, 0.62, P.cloth, P.rim); }
+        if (L === 'chain' || L === 'warlord') {
+          tube(6.8, 0.9, P.metal);
+          const ctx = A.ctx; ctx.setLineDash([1.2 * s, 1.4 * s]); ctx.strokeStyle = P.metalHi; ctx.lineWidth = 0.8 * s; ctx.globalAlpha *= 0.7;
+          ctx.beginPath(); ctx.moveTo(J.hipX + 2 * s, J.hipY); ctx.lineTo(J.kFx + 2 * s, J.kFy); ctx.lineTo(J.kFx + (J.ftFx - J.kFx) * 0.85 + 1.5 * s, J.kFy + (J.ftFy - J.kFy) * 0.85); ctx.stroke();
+          ctx.globalAlpha /= 0.7; ctx.setLineDash([]);
+        }
+        if (L === 'greaves' || L === 'warlord') { if (L === 'greaves') tube(7.2, 0.6, P.cloth); armorShin(false, P); armorShin(true, P); }
+        if (L === 'wrapped') { wrapsLeg(false, P.line); wrapsLeg(true, P.line); }
         if (L === 'hakama') skirt({ top: 0.1, len: 0.6, flare: 2, fill: P.cloth, line: P.rim });
         if (L === 'kilt') skirt({ top: 0.1, len: 0.62, flare: 3, fill: P.accentDeep, line: P.rim, fold: P.line });
         if (L === 'longrobe') skirt({ top: 0.12, len: 1.6, flare: 5, back: 3, fill: P.cloth, line: P.rim, fold: P.line });
-        if (L === 'tassets') skirt({ top: 0.12, len: 0.72, flare: 3.5, fill: P.metal, line: P.rim, fold: P.metalHi });
+        if (L === 'tassets' || L === 'warlord') skirt({ top: 0.12, len: 0.72, flare: 3.5, fill: P.metal, line: P.rim, fold: P.metalHi });
+        if (L === 'loincloth') { sp(0.08, (A.B.waist + 0.4) * s); strand('flap', PX, PY, 4, 24, 0.15, 1, 5.5, 4.5, trimDeep, P.rim, { sway: 0.2, sf: 3, stiff: 0.12 }); }
       },
+      legB(A, P) { footWear(false, A, P); },
+      legF(A, P) { footWear(true, A, P); },
       torso(A, P) {
-        const s = A.s, T = spec.torso;
-        if (T === 'vest') torsoPlate('#3a2618', P.rim, 0.25, 0.98, 0.85);
+        const s = A.s, ctx = A.ctx;
+        if (T === 'gi' || T === 'tunic') torsoPlate(P.cloth, P.rim, 0.05, 1.0, 1.0);
+        if (T === 'vest') torsoPlate(LEATHER, P.rim, 0.25, 0.98, 0.85);
         if (T === 'robe') torsoPlate(P.cloth, P.rim, 0.1, 1.0, 1.02);
-        if (T === 'lamellar' || T === 'plate') torsoPlate(P.metal, P.rim, 0.12, 0.98, 0.95);
+        if (T === 'haori') { torsoPlate(P.cloth, P.rim, 0.0, 1.0, 1.06); sp(0.0, A.B.waist * s); const x = PX, y = PY; sp(1.0, A.B.sh * 0.6 * s); stroke(trim, 1.8 * s, x, y, PX, PY); }
+        if (T === 'chain' || T === 'tabard') {
+          torsoPlate(P.metal, P.rim, 0.05, 1.0, 0.98);
+          ctx.setLineDash([1.1 * s, 1.3 * s]);
+          for (let i = 0; i < 5; i++) { sp(0.15 + i * 0.17, A.B.waist * 0.9 * s); const x = PX, y = PY; sp(0.15 + i * 0.17, -A.B.wBack * 0.9 * s); stroke(P.metalHi, 0.7 * s, x, y, PX, PY); }
+          ctx.setLineDash([]);
+        }
+        if (T === 'scale' || T === 'dragon') {
+          torsoPlate(P.metal, P.rim, 0.1, 0.98, 0.98);
+          const col = T === 'dragon' ? GOLD : P.metalHi;
+          for (let r = 0; r < 5; r++) for (let c = 0; c < 3; c++) {
+            sp(0.2 + r * 0.15, (c - 1) * A.B.chest * 0.55 * s + (r % 2) * 1.2 * s);
+            ctx.strokeStyle = col; ctx.lineWidth = 0.7 * s; ctx.beginPath(); ctx.arc(PX, PY, 1.6 * s, 0.2, Math.PI - 0.2); ctx.stroke();
+          }
+        }
+        if (T === 'lamellar' || T === 'plate' || T === 'shadow') torsoPlate(T === 'shadow' ? INK : P.metal, P.rim, 0.12, 0.98, 0.95);
         if (T === 'lamellar') {
           for (let i = 0; i < 4; i++) { sp(0.3 + i * 0.16, A.B.waist * 0.9 * s); const x = PX, y = PY; sp(0.3 + i * 0.16, -A.B.wBack * 0.9 * s); stroke(P.metalHi, 0.9 * s, x, y, PX, PY); }
         }
+        if (T === 'brigandine') {
+          torsoPlate(P.cloth, P.rim, 0.1, 0.98, 0.98);
+          for (let r = 0; r < 4; r++) for (let c = -1; c <= 1; c++) { sp(0.25 + r * 0.18, c * A.B.chest * 0.5 * s); disc(PX, PY, 0.75 * s, P.metalHi, null); }
+        }
         if (T === 'plate') { sp(0.45, 0); const x = PX, y = PY; sp(0.88, 0); stroke(P.metalHi, 1.3 * s, x, y, PX, PY); }
+        if (T === 'dragon') { sp(0.7, A.B.chest * 0.2 * s); disc(PX, PY, 2.2 * s, P.accent, GOLD, 0.9 * s); }
+        if (T === 'shadow') {
+          ctx.strokeStyle = P.accent; ctx.lineWidth = 1 * s;
+          sp(0.2, A.B.waist * 0.6 * s); const x1 = PX, y1 = PY; sp(0.62, A.B.chest * 0.2 * s); const x2 = PX, y2 = PY; sp(0.95, A.B.sh * 0.5 * s);
+          ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.lineTo(PX, PY); ctx.stroke();
+          glow(x2, y2, 4 * s, P.accent, 0.25);
+        }
+        if (T === 'tabard') {
+          // a cloth panel over the mail, with the fighter's cross on it
+          P0(); sp(-0.25, A.B.waist * 0.55 * s); pt(PX, PY); sp(-0.25, -A.B.wBack * 0.3 * s); pt(PX, PY);
+          sp(0.98, -A.B.sBack * 0.3 * s); pt(PX, PY); sp(0.98, A.B.sh * 0.55 * s); pt(PX, PY);
+          shape(trimDeep, P.rim, A.rw * 0.8, false);
+          sp(0.15, A.B.waist * 0.15 * s); const x1 = PX, y1 = PY; sp(0.85, A.B.sh * 0.1 * s); stroke(P.accent, 1.3 * s, x1, y1, PX, PY);
+          sp(0.62, A.B.chest * 0.5 * s); const x2 = PX, y2 = PY; sp(0.62, -A.B.cBack * 0.25 * s); stroke(P.accent, 1.3 * s, x2, y2, PX, PY);
+        }
         if (T === 'gi' || T === 'robe') { sp(0.95, 1.8 * s); const x1 = PX, y1 = PY; sp(0.3, -1.2 * s); stroke(P.line, 1.2 * s, x1, y1, PX, PY); }
-        if (T === 'bare') { for (let i = 0; i < 2; i++) { sp(0.62 + i * 0.14, 0.6 * s); const x = PX, y = PY; sp(0.58 + i * 0.14, -2 * s); stroke(P.line, 0.8 * s, x, y, PX, PY); } }
-        belt(T === 'plate' || T === 'lamellar' ? '#0e0f12' : P.accent, 3.2, P.rim, T === 'plate' ? P.metalHi : null);
-        if (spec.back === 'sash') { sp(0.1, -(A.B.wBack + 0.5) * s); strand('sash', PX, PY, 4, 16, -0.5, 1, 3, 1.6, P.accent, P.rim, { sway: 0.3, sf: 4 }); }
-        if (spec.back === 'scarf') scarfWrap(P.accent, P.rim);
-        if (T === 'fur') {
+        if (T === 'tunic') { sp(0.98, 1.2 * s); const x1 = PX, y1 = PY; sp(0.8, 0.2 * s); const x2 = PX, y2 = PY; sp(0.98, -1 * s); stroke(P.line, 1 * s, x1, y1, x2, y2); stroke(P.line, 1 * s, x2, y2, PX, PY); }
+        if (T === 'bare' || T === 'harness') { for (let i = 0; i < 2; i++) { sp(0.62 + i * 0.14, 0.6 * s); const x = PX, y = PY; sp(0.58 + i * 0.14, -2 * s); stroke(P.line, 0.8 * s, x, y, PX, PY); } }
+        if (T === 'harness') {
+          sp(1.0, A.B.sh * 0.7 * s); const x1 = PX, y1 = PY; sp(0.1, -A.B.wBack * 0.8 * s);
+          limb(LEATHER, P.rim, x1, y1, 1.9 * s, PX, PY, 1.9 * s);
+          sp(1.0, -A.B.sBack * 0.7 * s); const x2 = PX, y2 = PY; sp(0.1, A.B.waist * 0.8 * s);
+          limb(LEATHER, P.rim, x2, y2, 1.9 * s, PX, PY, 1.9 * s);
+          sp(0.58, 0); disc(PX, PY, 1.5 * s, P.metalHi, null);
+        }
+        beltOf(A, P);
+        if (BK === 'sash') { sp(0.1, -(A.B.wBack + 0.5) * s); strand('sash', PX, PY, 4, 16, -0.5, 1, 3, 1.6, trim, P.rim, { sway: 0.3, sf: 4 }); }
+        if (BK === 'scarf') scarfWrap(trim, P.rim);
+        if (T === 'fur' || BK === 'royal') {
           P0();
           for (let i = 0; i < 9; i++) {
             const u = i / 8, a = -Math.PI * 0.9 + u * Math.PI * 1.2, r = (i % 2 ? 7 : 9.5) * s;
             pt(J.neckX + Math.cos(a) * r - 1 * s, J.neckY + 3 * s + Math.sin(a) * r * 0.55 + (i % 2 ? 0 : 2.5 * s));
           }
-          shape('#3a2f24', P.rim, A.rw, false);
+          shape(BK === 'royal' ? '#4a4038' : '#3a2f24', P.rim, A.rw, false);
         }
       },
-      head(A, P) {
-        const H = spec.head;
-        headBegin();
-        if (H === 'hood') {
-          P0(); pt(0.95, 0.75); pt(1.1, -0.55); pt(0.55, -1.35); pt(-0.5, -1.45); pt(-1.35, -0.75); pt(-1.9, 0.3); pt(-1.2, 0.6); pt(-0.6, 1.25);
-          hshape(P.cloth, P.rim, true);
-          disc(0.3, -0.05, 0.62, '#060506', null);
-          eye(0.5, -0.1, 'slit', P.eye, 0.9);
-          headEnd(); return;
-        }
-        if (H === 'greathelm') {
-          P0(); pt(-1.05, 1.05); pt(-1.1, -0.5); pt(-0.75, -1.15); pt(0.35, -1.25); pt(1.05, -0.75); pt(1.12, 0.3); pt(1.0, 1.1);
-          hshape(P.metal, P.rim, true);
-          A.ctx.fillStyle = '#05070b'; A.ctx.fillRect(0.12, -0.45, 1.0, 0.85);
-          eye(0.6, -0.12, 'visor', P.eye, 1.1);
-          A.ctx.fillStyle = P.metal;
-          for (let i = 0; i < 3; i++) A.ctx.fillRect(0.28 + i * 0.28, -0.45, 0.09, 0.85);
-          headEnd(); return;
-        }
-        // hair behind the face
-        if (H === 'crop' || H === 'circlet' || H === 'mask') { P0(); pt(0.7, -0.75); pt(0.2, -1.12); pt(-0.5, -1.1); pt(-1.08, -0.55); pt(-1.12, 0.25); pt(-0.6, 0.4); hshape(P.hair, P.rim, true); }
-        if (H === 'topknot') { P0(); pt(0.55, -0.8); pt(0.1, -1.05); pt(-0.4, -1.1); pt(-1.05, -0.7); pt(-1.15, 0.2); pt(-0.6, 0.5); hshape(P.hair, P.rim, true); }
-        if (H === 'long') { P0(); pt(0.6, -0.8); pt(0.1, -1.12); pt(-0.6, -1.1); pt(-1.15, -0.5); pt(-1.25, 0.9); pt(-0.6, 0.8); hshape(P.hair, P.rim, true); }
-        hdisc(P.body, (H === 'crop' || H === 'topknot' || H === 'long' || H === 'circlet') ? null : undefined);
-        if (H === 'topknot') { disc(-0.55, -1.08, 0.3, P.hair, P.rim, U()); stroke(P.accent, 0.16, -0.55, -0.85, -0.9, -0.8, -1.2, -0.5); }
-        if (H === 'bandana') { P0(); pt(1.02, -0.35); pt(0.75, -0.95); pt(-0.2, -1.12); pt(-1.0, -0.7); pt(-1.05, -0.2); hshape(P.accent, P.rim, true); }
-        if (H === 'circlet') { stroke(P.metalHi, 0.16, -1.0, -0.5, 0.1, -0.68, 0.98, -0.42); disc(0.55, -0.62, 0.12, P.accent, null); }
-        if (H === 'straw') {
-          P0(); pt(-2.0, -0.5); pt(-0.2, -1.75); pt(1.8, -0.45); pt(1.2, -0.38); pt(-0.2, -0.62); pt(-1.4, -0.4);
-          hshape('#3a2e1c', P.rim, false);
-          stroke('#6a5432', 0.08, -1.2, -0.75, -0.2, -1.4, 1.1, -0.7);
-        }
-        if (H === 'kabuto') {
-          P0(); pt(-1.1, 0.3); pt(-1.15, -0.45); pt(-0.7, -1.12); pt(0.45, -1.18); pt(1.08, -0.6); pt(1.05, -0.25); pt(-0.1, -0.3); pt(-0.2, 0.5);
-          hshape(P.metal, P.rim, false);
-          P0(); pt(0.05, -1.05); pt(-0.25, -1.9); pt(-0.05, -1.95); pt(0.35, -1.25); pt(0.75, -2.0); pt(0.95, -1.9); pt(0.6, -1.0);
-          hshape(P.accent, P.rim, false);
-        }
-        if (H === 'mask') {
-          P0(); pt(1.05, -0.5); pt(1.12, 0.35); pt(0.8, 0.9); pt(0.15, 0.95); pt(0.05, -0.55);
-          hshape('#7a0c18', P.rim, true);
-          P0(); pt(0.35, -0.6); pt(0.25, -1.25); pt(0.6, -0.7); hshape('#e8dcc0', P.rim, false);
-          A.ctx.fillStyle = '#f2efe9'; A.ctx.fillRect(0.45, 0.45, 0.5, 0.1);
-        }
-        eye(0.48, -0.08, H === 'greathelm' ? 'visor' : H === 'mask' ? 'angry' : 'slit', P.eye, 1);
-        headEnd();
-      },
-      armF(A, P) {
-        if (spec.arms === 'bracers') armTube(true, 1.3, 1.95, 4.6, 4.2, P.metal, P.rim);
-        else if (spec.arms === 'wraps') wraps(true, P.line, 3, 0.45, 0.85);
-      },
+      head(A, P) { headOf(A, P); },
+      armF(A, P) { armWear(true, A, P); },
       front(A, P) {
-        if (spec.shoulders !== 'none') pauldron(true, spec.body === 'l' ? 7.4 : 6.2, P.metal, P.rim, spec.shoulders === 'spiked' ? 2 : 0, P.metalHi);
+        if (SH === 'cloth') pauldron(true, big ? 6.8 : 5.8, P.cloth, P.rim, 0, trim);
+        else if (SH !== 'none') pauldronOf(true, A, P);
       }
     };
+    // armoured hands
+    if (AR === 'gauntlets' || AR === 'spiked') {
+      d.handF = (A, P) => { if (A.f.weapon.draw !== 'fist') hand(true, P.metal, P.rim); };
+      d.handB = (A, P) => { if (A.f.weapon.grip !== 'two') hand(false, P.metal, P.rimBack); };
+    }
+
+    /* ---- pieces ---- */
+    function pauldronOf(front, A, P) {
+      const sz = (big ? 7 : 5.8) + (front ? 0.4 : 0);
+      const line = front ? P.rim : P.rimBack, hi = front ? P.metalHi : null;
+      if (SH === 'pauldron') pauldron(front, sz, P.metal, line, 0, hi);
+      if (SH === 'spiked') pauldron(front, sz, P.metal, line, 2, hi);
+      if (SH === 'gilded') pauldron(front, sz + 0.6, P.metal, line, 1, GOLD);
+      if (SH === 'fur') { pauldron(front, sz + 0.8, '#3a2f24', line, 0, null); pauldron(front, sz - 1.2, P.metal, line, 0, hi); }
+      if (SH === 'skull') { pauldron(front, sz, P.metal, line, 0, hi); if (front) skullAt(J.shX + 1 * A.s, J.shY - 1 * A.s, 2.6 * A.s, P); }
+      if (SH === 'sode') {
+        // big flat samurai plates hanging off the shoulder
+        const s = A.s, ex = front ? J.eFx : J.eBx, ey = front ? J.eFy : J.eBy;
+        const dx = ex - J.shX, dy = ey - J.shY, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, nx = -uy, ny = ux;
+        const w = (big ? 7 : 6) * s, h = l * 0.85;
+        P0();
+        pt(J.shX - nx * w - ux * 2 * s, J.shY - ny * w - uy * 2 * s); pt(J.shX + nx * w - ux * 2 * s, J.shY + ny * w - uy * 2 * s);
+        pt(J.shX + nx * w * 1.1 + ux * h, J.shY + ny * w * 1.1 + uy * h); pt(J.shX - nx * w * 1.1 + ux * h, J.shY - ny * w * 1.1 + uy * h);
+        shape(P.metal, line, A.rw, false);
+        if (hi) for (let i = 1; i < 4; i++) { const k = h * i / 4 - 2 * s; stroke(trim, 0.8 * s, J.shX - nx * w + ux * k, J.shY - ny * w + uy * k, J.shX + nx * w + ux * k, J.shY + ny * w + uy * k); }
+      }
+    }
+    function armWear(front, A, P) {
+      const line = front ? P.rim : P.rimBack;
+      if (AR === 'sleeves') armTube(front, 0.05, 0.95, 5.2, 4.8, P.cloth, line);
+      if (AR === 'chain') {
+        armTube(front, 0.05, 1.2, 4.9, 4.4, P.metal, line);
+        if (front) {
+          const ctx = A.ctx, s = A.s; ctx.setLineDash([1 * s, 1.2 * s]); ctx.strokeStyle = P.metalHi; ctx.lineWidth = 0.8 * s; ctx.globalAlpha *= 0.7;
+          ctx.beginPath(); ctx.moveTo(J.shX, J.shY + 2 * s); ctx.lineTo(J.eFx, J.eFy); ctx.stroke();
+          ctx.globalAlpha /= 0.7; ctx.setLineDash([]);
+        }
+      }
+      if (AR === 'leather') armTube(front, 1.3, 1.92, 4.4, 4.0, LEATHER, line);
+      if (AR === 'bracers' || AR === 'chain') armTube(front, 1.3, 1.95, 4.6, 4.2, P.metal, line);
+      if (AR === 'gauntlets' || AR === 'spiked') armTube(front, 1.2, 2.0, 4.8, 4.6, P.metal, line);
+      if (AR === 'spiked' && front) {
+        const s = A.s, ex = J.eFx, ey = J.eFy, hx = J.hFx, hy = J.hFy, dx = hx - ex, dy = hy - ey, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l;
+        for (let i = 0; i < 3; i++) {
+          const u = 0.35 + i * 0.22, x = ex + dx * u, y = ey + dy * u;
+          P0(); pt(x + nx * 2.4 * s - dx / l * 1.4 * s, y + ny * 2.4 * s - dy / l * 1.4 * s); pt(x + nx * 6 * s, y + ny * 6 * s); pt(x + nx * 2.4 * s + dx / l * 1.4 * s, y + ny * 2.4 * s + dy / l * 1.4 * s);
+          shape(P.metalHi, null, 0, false);
+        }
+      }
+      if (AR === 'wraps' && front) wraps(true, P.line, 3, 0.45, 0.85);
+      if (AR === 'tattoo' && front) {
+        const s = A.s, ctx = A.ctx;
+        ctx.strokeStyle = P.accent; ctx.lineWidth = 1 * s; ctx.beginPath();
+        for (let i = 0; i < 3; i++) {
+          const u = 0.3 + i * 0.2, x = J.shX + (J.eFx - J.shX) * u, y = J.shY + (J.eFy - J.shY) * u;
+          ctx.moveTo(x - 3 * s, y - 1 * s); ctx.lineTo(x + 1 * s, y + 1.5 * s); ctx.lineTo(x + 3.5 * s, y - 1.2 * s);
+        }
+        ctx.stroke();
+      }
+    }
+    function beltOf(A, P) {
+      const B = spec.belt, s = A.s;
+      if (B === 'sash') belt(P.accent, 3.2, P.rim, null);
+      if (B === 'rope') { belt('#6a5a3a', 1.6, P.rim, null); sp(0.1, (A.B.waist + 0.6) * s); strand('knot', PX, PY, 3, 9, 0.2, 1, 1.2, 0.8, '#6a5a3a', null, { sway: 0.3, sf: 4 }); }
+      if (B === 'leather' || B === 'skull' || B === 'trophy') belt(LEATHER, 2.6, P.rim, B === 'leather' ? P.metalHi : null);
+      if (B === 'obi') { belt(trimDeep, 5, P.rim, null); belt(P.accent, 1, null, null); }
+      if (B === 'chain') { belt(P.metal, 2.2, P.rim, null); A.ctx.setLineDash([1.2 * s, 1 * s]); belt(P.metalHi, 0.9, null, null); A.ctx.setLineDash([]); }
+      if (B === 'gold') { belt(GOLD, 4.2, P.rim, null); sp(0.1, (A.B.waist + 0.7) * s); disc(PX, PY, 2.6 * s, P.accent, GOLD, 0.8 * s); }
+      if (B === 'skull') { sp(0.1, (A.B.waist + 0.8) * s); skullAt(PX, PY, 2.2 * s, P); }
+      if (B === 'trophy') {
+        for (let i = 0; i < 3; i++) {
+          sp(0.08, (A.B.waist - i * 1.8) * s);
+          strand('tr' + i, PX, PY, 3, 8 + i * 2, 0.1, 1, 1.1, 0.7, P.line, null, { sway: 0.3, sf: 4 + i, ph: i });
+          disc(PX, PY + (8 + i * 2) * s, 1.3 * s, i === 1 ? BONE : P.metalHi, null);
+        }
+      }
+    }
+    function footWear(front, A, P) {
+      const kx = front ? J.kFx : J.kBx, ky = front ? J.kFy : J.kBy, fx = front ? J.ftFx : J.ftBx, fy = front ? J.ftFy : J.ftBy;
+      const fill = front ? P.body : P.back, rim = front ? P.rim : P.rimBack, s = A.s, ft = spec.feet;
+      if (ft === 'boots' || ft === 'furboots') boot(front, '#24170f', P);
+      else if (ft === 'sabatons' || ft === 'gilded') {
+        boot(front, P.metal, P);
+        stroke(ft === 'gilded' ? GOLD : P.metalHi, 0.9 * s, kx + (fx - kx) * 0.3, ky + (fy - ky) * 0.3, fx, fy);
+      } else foot(kx, ky, fx, fy, ft === 'tabi' ? P.cloth : fill, rim);
+      if (ft === 'furboots') { lerpPt(kx, ky, fx, fy, 0.25); disc(PX, PY, 4.2 * s, '#3a2f24', rim, A.rw * 0.7); }
+      if (ft === 'wraps' || ft === 'sandals') {
+        const dx = fx - kx, dy = fy - ky, l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, ctx = A.ctx;
+        ctx.strokeStyle = ft === 'sandals' ? LEATHER : P.line; ctx.lineWidth = (ft === 'sandals' ? 1.2 : 0.9) * s; ctx.beginPath();
+        const n = ft === 'sandals' ? 2 : 4;
+        for (let i = 0; i < n; i++) { const u = 0.7 + i * 0.09, x = kx + dx * u, y = ky + dy * u, w = 3.2 * s; ctx.moveTo(x - nx * w, y - ny * w - 0.8 * s); ctx.lineTo(x + nx * w, y + ny * w + 0.8 * s); }
+        ctx.stroke();
+      }
+    }
+    function skullAt(x, y, r, P) {
+      disc(x, y, r, BONE, P.rim, A.rw * 0.5);
+      disc(x - r * 0.35, y - r * 0.05, r * 0.26, INK, null);
+      disc(x + r * 0.35, y - r * 0.05, r * 0.26, INK, null);
+    }
+    function headOf(A, P) {
+      headBegin();
+      const ctx = A.ctx, hr = spec.hair;
+      if (H === 'hood') {
+        P0(); pt(0.95, 0.75); pt(1.1, -0.55); pt(0.55, -1.35); pt(-0.5, -1.45); pt(-1.35, -0.75); pt(-1.9, 0.3); pt(-1.2, 0.6); pt(-0.6, 1.25);
+        hshape(P.cloth, P.rim, true);
+        disc(0.3, -0.05, 0.62, '#060506', null);
+        faceOf(A, P, true);
+        if (!FULL_MASK) eye(0.5, -0.1, 'slit', P.eye, 0.9);
+        headEnd(); return;
+      }
+      if (H === 'greathelm') {
+        P0(); pt(-1.05, 1.05); pt(-1.1, -0.5); pt(-0.75, -1.15); pt(0.35, -1.25); pt(1.05, -0.75); pt(1.12, 0.3); pt(1.0, 1.1);
+        hshape(P.metal, P.rim, true);
+        ctx.fillStyle = '#05070b'; ctx.fillRect(0.12, -0.45, 1.0, 0.85);
+        eye(0.6, -0.12, 'visor', P.eye, 1.1);
+        ctx.fillStyle = P.metal;
+        for (let i = 0; i < 3; i++) ctx.fillRect(0.28 + i * 0.28, -0.45, 0.09, 0.85);
+        stroke(P.metalHi, 0.08, -0.9, -0.6, 0.3, -1.05, 1.0, -0.6);
+        headEnd(); return;
+      }
+      // hair behind the face
+      if (hr === 'crop' || hr === 'ponytail' || hr === 'braids' || hr === 'bun' || hr === 'mohawk') { P0(); pt(0.7, -0.75); pt(0.2, -1.12); pt(-0.5, -1.1); pt(-1.08, -0.55); pt(-1.12, 0.25); pt(-0.6, 0.4); hshape(P.hair, P.rim, true); }
+      if (hr === 'topknot') { P0(); pt(0.55, -0.8); pt(0.1, -1.05); pt(-0.4, -1.1); pt(-1.05, -0.7); pt(-1.15, 0.2); pt(-0.6, 0.5); hshape(P.hair, P.rim, true); }
+      if (hr === 'long') { P0(); pt(0.6, -0.8); pt(0.1, -1.12); pt(-0.6, -1.1); pt(-1.15, -0.5); pt(-1.25, 0.9); pt(-0.6, 0.8); hshape(P.hair, P.rim, true); }
+      if (hr === 'wild') {
+        P0();
+        for (let i = 0; i < 14; i++) { const a = -0.25 * Math.PI - i * (1.25 * Math.PI / 13), r = i % 2 ? 1.2 : 1.6; pt(Math.cos(a) * r - 0.2, Math.sin(a) * r * 0.95 - 0.05); }
+        hshape(P.hair, P.rim, false);
+      }
+      if (hr === 'spikes') {
+        P0(); pt(0.75, -0.6); pt(0.9, -1.25); pt(0.35, -1.0); pt(0.15, -1.75); pt(-0.25, -1.1); pt(-0.75, -1.6); pt(-0.8, -0.95); pt(-1.5, -1.05); pt(-1.12, -0.4); pt(-1.45, 0.1); pt(-1.0, 0.3);
+        hshape(P.hair, P.rim, false);
+      }
+      hdisc(P.body, hr === 'shaved' ? undefined : null);
+      if (hr === 'topknot') { disc(-0.55, -1.08, 0.3, P.hair, P.rim, U()); stroke(trim, 0.16, -0.55, -0.85, -0.9, -0.8, -1.2, -0.5); }
+      if (hr === 'bun') { disc(-0.75, -0.85, 0.4, P.hair, P.rim, U()); stroke(trim, 0.12, -0.45, -1.1, -0.95, -0.55); }
+      if (hr === 'mohawk') { P0(); pt(0.45, -0.95); pt(0.35, -1.55); pt(-0.2, -1.75); pt(-0.8, -1.5); pt(-1.1, -0.95); pt(-0.7, -1.0); pt(-0.1, -1.1); hshape(P.hair, P.rim, true); }
+      if (hr === 'shaved') stroke(P.line, 0.05, -0.2, -0.9, 0.2, -0.95);
+      faceOf(A, P, false);
+      // headwear
+      if (H === 'headband') stroke(trim, 0.22, -1.02, -0.45, 0.1, -0.62, 1.0, -0.38);
+      if (H === 'bandana') { P0(); pt(1.02, -0.35); pt(0.75, -0.95); pt(-0.2, -1.12); pt(-1.0, -0.7); pt(-1.05, -0.2); hshape(P.accent, P.rim, true); }
+      if (H === 'circlet') { stroke(P.metalHi, 0.16, -1.0, -0.5, 0.1, -0.68, 0.98, -0.42); disc(0.55, -0.62, 0.12, P.accent, null); }
+      if (H === 'turban') {
+        P0(); pt(1.05, -0.35); pt(1.0, -1.0); pt(0.4, -1.45); pt(-0.5, -1.5); pt(-1.15, -1.05); pt(-1.15, -0.3);
+        hshape(trimDeep, P.rim, true);
+        stroke(P.line, 0.07, -1.0, -0.65, 0.1, -1.05, 1.0, -0.7); stroke(P.line, 0.07, -1.05, -0.95, 0.0, -1.3, 0.8, -1.1);
+        disc(0.75, -0.75, 0.16, P.accent, GOLD, 0.05);
+      }
+      if (H === 'straw') {
+        P0(); pt(-2.0, -0.5); pt(-0.2, -1.75); pt(1.8, -0.45); pt(1.2, -0.38); pt(-0.2, -0.62); pt(-1.4, -0.4);
+        hshape('#3a2e1c', P.rim, false);
+        stroke('#6a5432', 0.08, -1.2, -0.75, -0.2, -1.4, 1.1, -0.7);
+      }
+      if (H === 'kabuto' || H === 'horned') {
+        P0(); pt(-1.1, 0.3); pt(-1.15, -0.45); pt(-0.7, -1.12); pt(0.45, -1.18); pt(1.08, -0.6); pt(1.05, -0.25); pt(-0.1, -0.3); pt(-0.2, 0.5);
+        hshape(P.metal, P.rim, false);
+        stroke(P.metalHi, 0.07, -1.05, -0.4, 0.0, -0.45, 1.0, -0.3);
+      }
+      if (H === 'kabuto') {
+        P0(); pt(0.05, -1.05); pt(-0.25, -1.9); pt(-0.05, -1.95); pt(0.35, -1.25); pt(0.75, -2.0); pt(0.95, -1.9); pt(0.6, -1.0);
+        hshape(P.accent, P.rim, false);
+      }
+      if (H === 'horned') {
+        P0(); pt(-0.55, -1.0); pt(-1.2, -1.45); pt(-1.55, -2.15); pt(-1.15, -1.75); pt(-0.25, -1.15); hshape(BONE, P.rim, true);
+        P0(); pt(0.4, -1.05); pt(0.95, -1.5); pt(1.15, -2.2); pt(1.2, -1.55); pt(0.75, -0.9); hshape(BONE, P.rim, true);
+      }
+      if (H === 'crown') {
+        P0(); pt(-0.95, -0.55); pt(-1.0, -1.35); pt(-0.6, -0.95); pt(-0.3, -1.6); pt(0.05, -1.0); pt(0.4, -1.6); pt(0.6, -0.95); pt(0.98, -1.3); pt(0.95, -0.5); pt(0.0, -0.7);
+        hshape(GOLD, P.rim, false);
+        disc(0.05, -0.85, 0.13, P.accent, null); disc(-0.6, -0.75, 0.09, P.accent, null); disc(0.6, -0.72, 0.09, P.accent, null);
+      }
+      if (H === 'demonhorns') {
+        glow(0.4, -1.6, 0.7, P.accent, 0.18);
+        P0(); pt(0.15, -0.85); pt(0.25, -1.5); pt(-0.15, -2.15); pt(0.45, -1.6); pt(0.55, -0.85); hshape(P.accent, P.rim, true);
+        P0(); pt(-0.55, -0.9); pt(-0.75, -1.45); pt(-1.25, -1.9); pt(-0.6, -1.65); pt(-0.25, -0.95); hshape(P.accentDeep, P.rim, true);
+      }
+      if (F !== 'eyepatch' && !FULL_MASK) eye(0.48, -0.08, F === 'warpaint' ? 'angry' : 'slit', P.eye, 1);
+      headEnd();
+    }
+    function faceOf(A, P, inHood) {
+      const ctx = A.ctx;
+      if (!inHood) {
+        if (F === 'scar') stroke(P.line, 0.07, 0.2, -0.55, 0.45, -0.1, 0.75, 0.35);
+        if (F === 'warpaint') { stroke(P.accent, 0.12, 0.15, 0.12, 0.55, 0.15, 0.9, 0.1); stroke(P.accent, 0.12, 0.2, 0.32, 0.55, 0.36, 0.85, 0.32); }
+        if (F === 'eyepatch') { stroke(INK, 0.09, 1.0, -0.4, 0.0, -0.55, -1.0, -0.45); disc(0.5, -0.08, 0.24, INK, P.rim, U() * 0.6); }
+      }
+      if (F === 'veil') { P0(); pt(1.1, -0.02); pt(1.12, 0.5); pt(0.7, 0.98); pt(-0.1, 1.0); pt(-0.15, 0.08); hshape(trimDeep, P.rim, true); }
+      if (F === 'menpo') {
+        P0(); pt(1.1, -0.02); pt(1.14, 0.5); pt(0.8, 0.95); pt(0.05, 0.95); pt(0.0, 0.05); hshape(P.metal, P.rim, true);
+        for (let i = 0; i < 3; i++) stroke(P.metalHi, 0.05, 0.6 + i * 0.12, 0.55, 0.6 + i * 0.12, 0.75);
+      }
+      if (F === 'oni') {
+        P0(); pt(1.05, -0.5); pt(1.12, 0.35); pt(0.8, 0.9); pt(0.15, 0.95); pt(0.05, -0.55);
+        hshape('#7a0c18', P.rim, true);
+        P0(); pt(0.35, -0.6); pt(0.25, -1.25); pt(0.6, -0.7); hshape(BONE, P.rim, false);
+        ctx.fillStyle = '#f2efe9'; ctx.fillRect(0.45, 0.45, 0.5, 0.1);
+        eye(0.55, -0.1, 'angry', P.eye, 1);
+      }
+      if (F === 'kitsune') {
+        P0(); pt(0.0, -0.75); pt(0.55, -0.65); pt(1.5, 0.2); pt(1.05, 0.55); pt(0.3, 0.9); pt(-0.05, 0.4);
+        hshape('#e6dfd2', P.rim, true);
+        P0(); pt(0.05, -0.65); pt(0.15, -1.35); pt(0.45, -0.7); hshape('#e6dfd2', P.rim, false);
+        stroke(P.accent, 0.08, 0.35, -0.35, 0.65, -0.25); stroke(P.accent, 0.08, 0.7, 0.2, 1.2, 0.25);
+        eye(0.6, -0.12, 'slit', P.eye, 0.85);
+      }
+      if (F === 'skull') {
+        P0(); pt(0.0, -0.85); pt(0.75, -0.7); pt(1.12, -0.1); pt(1.05, 0.45); pt(0.75, 0.95); pt(0.1, 0.9); pt(-0.05, 0.2);
+        hshape(BONE, P.rim, true);
+        disc(0.58, -0.12, 0.24, INK, null); disc(0.9, 0.3, 0.08, INK, null);
+        for (let i = 0; i < 3; i++) stroke(INK, 0.04, 0.45 + i * 0.13, 0.6, 0.45 + i * 0.13, 0.85);
+        eye(0.58, -0.12, 'dot', P.eye, 0.9);
+      }
+      if (F === 'void') {
+        glow(0.55, -0.05, 0.9, P.eye, 0.12);
+        P0(); pt(0.0, -0.9); pt(0.8, -0.72); pt(1.15, 0.0); pt(1.0, 0.65); pt(0.5, 1.0); pt(0.0, 0.85);
+        hshape(INK, P.rim, true);
+        eye(0.62, -0.1, 'slit', P.eye, 1.15);
+        stroke(P.eye, 0.04, 0.55, 0.2, 0.55, 0.7);
+      }
+    }
+    function thigh(front, k, fill, line) {
+      const s = A.s, kx = front ? J.kFx : J.kBx, ky = front ? J.kFy : J.kBy;
+      const ex = J.hipX + (kx - J.hipX) * k, ey = J.hipY + (ky - J.hipY) * k;
+      limb(fill, line, J.hipX, J.hipY, 6.8 * s * WEAR_K, ex, ey, 6.6 * s * WEAR_K);
+    }
+    function wings(A, P) {
+      const s = A.s, ctx = A.ctx;
+      sp(0.88, -(A.B.sBack + 1) * s);
+      const bx = PX, by = PY, flap = Math.sin(A.t * 2.2) * 0.12;
+      for (let side = 0; side < 2; side++) {
+        const k = side ? 0.8 : 1, base = side ? -2.2 : -2.5;
+        for (let i = 0; i < 4; i++) {
+          const a = base + i * 0.3 + flap, len = (50 - i * 7) * s * k;
+          const ex = bx + Math.cos(a) * len, ey = by + Math.sin(a) * len;
+          limb(side ? darker(BONE, 0.55) : BONE, side ? P.rimBack : P.rim, bx, by, 3 * s, (bx + ex) / 2 + 4 * s, (by + ey) / 2 - 3 * s, 2 * s, ex, ey, 0.8 * s);
+          if (!side) glow(ex, ey, 2.5 * s, P.accent, 0.3);
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    function banner(A, P, col, deep) {
+      const s = A.s;
+      sp(0.55, -(A.B.cBack + 1.5) * s);
+      const px = PX - 2 * s, py = PY, tx = px - 4 * s, ty = J.headY - 30 * s;
+      stroke('#2a1d14', 1.8 * s, px, py, tx, ty);
+      const c = chain('flag', tx, ty + 2 * s, 4, 6 * s, -1, 0.05, { stiff: 0.2, sway: 0.5, sf: 3.5, grav: 0.05 });
+      P0();
+      for (let i = 0; i < 4; i++) pt(c[i * 2], c[i * 2 + 1]);
+      for (let i = 3; i >= 0; i--) pt(c[i * 2] + 0.5 * s, c[i * 2 + 1] + 18 * s);
+      shape(deep, P.rim, A.rw * 0.7, false);
+      disc((c[2] + c[4]) / 2, (c[3] + c[5]) / 2 + 9 * s, 3 * s, col, null);
+    }
     customCache.set(key, d);
     return d;
+  }
+  /** Aura: particles around the fighter, drawn behind them. */
+  function aura(kind, col, A, P) {
+    const s = A.s, ctx = A.ctx, t = A.t, ga = ctx.globalAlpha;
+    const cx = (J.hipX + J.shX) / 2, top = J.headY - J.headR * 2, bot = Math.max(J.ftFy, J.ftBy);
+    const H = bot - top;
+    if (kind === 'void') {
+      ctx.strokeStyle = col; ctx.lineWidth = 1.6 * s; ctx.globalAlpha = ga * (0.35 + 0.15 * Math.sin(t * 3));
+      ctx.beginPath(); ctx.ellipse(cx, bot - 2 * s, 26 * s, 6 * s, 0, 0, TAU); ctx.stroke();
+    }
+    if (kind === 'shadow' || kind === 'blood') glow(cx, bot - H * 0.15, H * 0.22, col, 0.08);
+    const n = kind === 'sparks' ? 3 : 9;
+    for (let i = 0; i < n; i++) {
+      const ph = i * 0.6180339 % 1;
+      if (kind === 'sparks') {
+        if ((t * 10 + i * 3 | 0) % 4) continue;
+        let x = cx + Math.sin(i * 5.1 + (t * 7 | 0)) * 16 * s, y = top + H * (0.2 + ph * 0.6);
+        ctx.strokeStyle = i % 2 ? '#ffffff' : col; ctx.lineWidth = 1.1 * s; ctx.globalAlpha = ga * 0.9; ctx.beginPath(); ctx.moveTo(x, y);
+        for (let k = 0; k < 4; k++) { x += Math.sin(k * 7.3 + i + (t * 20 | 0)) * 5 * s; y += 5 * s; ctx.lineTo(x, y); }
+        ctx.stroke();
+        continue;
+      }
+      if (kind === 'petals' || kind === 'frost') {
+        // drifting down and back
+        const u = (t * (kind === 'petals' ? 0.22 : 0.16) + ph) % 1;
+        const x = cx + 30 * s - u * 70 * s + Math.sin(t * 2 + i * 2.3) * 6 * s, y = top - 10 * s + u * (H + 20 * s);
+        ctx.globalAlpha = ga * Math.min(1, (1 - u) * 2) * 0.85; ctx.fillStyle = col;
+        if (kind === 'petals') { ctx.beginPath(); ctx.ellipse(x, y, 2.2 * s, 1.1 * s, t * 2 + i, 0, TAU); ctx.fill(); }
+        else { ctx.fillRect(x - 0.9 * s, y - 0.9 * s, 1.8 * s, 1.8 * s); }
+        continue;
+      }
+      if (kind === 'gold' || kind === 'void') {
+        // motes orbiting the body
+        const a = t * (kind === 'void' ? -1.6 : 1.2) + i * TAU / n, r = (18 + ph * 10) * s;
+        const x = cx + Math.cos(a) * r, y = top + H * (0.25 + ph * 0.55) + Math.sin(a) * 4 * s;
+        ctx.globalAlpha = ga * (Math.sin(a) < 0 ? 0.9 : 0.35); ctx.fillStyle = i % 3 ? col : '#ffffff';
+        ctx.beginPath(); ctx.arc(x, y, 1.3 * s, 0, TAU); ctx.fill();
+        continue;
+      }
+      // embers, shadow wisps, blood mist: rising
+      const sp0 = kind === 'embers' ? 0.45 : 0.25;
+      const u = (t * sp0 + ph) % 1;
+      const x = cx + Math.sin(i * 2.1 + t * 1.5) * 12 * s - u * 6 * s, y = bot - u * H * 1.05;
+      ctx.globalAlpha = ga * (1 - u) * (kind === 'embers' ? 0.9 : 0.5);
+      ctx.fillStyle = kind === 'embers' && i % 2 ? '#ffd27a' : col;
+      if (kind === 'embers') ctx.fillRect(x, y, 1.7 * s, 1.7 * s);
+      else { ctx.beginPath(); ctx.arc(x, y, (kind === 'shadow' ? 5 : 3.5) * s * (0.5 + u), 0, TAU); ctx.fill(); }
+    }
+    ctx.globalAlpha = ga;
   }
 
   REP.InkArt = { draw, DESIGNS, customDesign };

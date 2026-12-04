@@ -23,69 +23,181 @@
     l: { name: 'Large', desc: 'Heavy and hard to move. More health and power, slower feet.', scale: 1.1, hp: 1.12, dmg: 1.08, speed: 0.9, sta: 1.08, mobility: -1, traits: ['heavyweight'] }
   };
 
-  /** Looks bought at the Blacksmith. price 0 = owned from the start.
+  /** Looks bought at the Blacksmith, cheapest first. price 0 = owned from the start.
    *  hp / spd: armour trade-offs (fractions). */
   const GEAR = {
-    head: [
-      { id: 'crop', name: 'Cropped Hair', price: 0 },
+    hair: [
+      { id: 'crop', name: 'Cropped', price: 0 },
       { id: 'topknot', name: 'Topknot', price: 0 },
-      { id: 'long', name: 'Long Hair', price: 0 },
-      { id: 'bandana', name: 'Bandana', price: 40 },
-      { id: 'hood', name: 'Hood', price: 70 },
-      { id: 'straw', name: 'Straw Hat', price: 90 },
-      { id: 'circlet', name: 'Iron Circlet', price: 140 },
-      { id: 'mask', name: 'Oni Mask', price: 180 },
-      { id: 'kabuto', name: 'Horned Kabuto', price: 240, hp: 0.03 },
-      { id: 'greathelm', name: 'Barred Great Helm', price: 300, hp: 0.05, spd: -0.01 }
+      { id: 'long', name: 'Long', price: 0 },
+      { id: 'shaved', name: 'Shaved', price: 0 },
+      { id: 'ponytail', name: 'Ponytail', price: 6 },
+      { id: 'bun', name: 'Bun', price: 8 },
+      { id: 'mohawk', name: 'Mohawk', price: 14 },
+      { id: 'braids', name: 'Braids', price: 18 },
+      { id: 'spikes', name: 'Spiked', price: 25 },
+      { id: 'wild', name: 'Wild Mane', price: 35 }
+    ],
+    head: [
+      { id: 'none', name: 'Nothing', price: 0 },
+      { id: 'headband', name: 'Headband', price: 5 },
+      { id: 'bandana', name: 'Bandana', price: 10 },
+      { id: 'straw', name: 'Straw Hat', price: 15 },
+      { id: 'hood', name: 'Hood', price: 20 },
+      { id: 'turban', name: 'Turban', price: 30 },
+      { id: 'circlet', name: 'Iron Circlet', price: 45 },
+      { id: 'horned', name: 'Horned Helm', price: 120, hp: 0.02 },
+      { id: 'kabuto', name: 'Kabuto', price: 180, hp: 0.03 },
+      { id: 'greathelm', name: 'Barred Great Helm', price: 260, hp: 0.05, spd: -0.01 },
+      { id: 'crown', name: 'Fallen King\'s Crown', price: 650 },
+      { id: 'demonhorns', name: 'Demon Horns', price: 900 }
+    ],
+    face: [
+      { id: 'none', name: 'Nothing', price: 0 },
+      { id: 'scar', name: 'Scar', price: 5 },
+      { id: 'warpaint', name: 'War Paint', price: 12 },
+      { id: 'eyepatch', name: 'Eyepatch', price: 15 },
+      { id: 'veil', name: 'Cloth Veil', price: 20 },
+      { id: 'menpo', name: 'Iron Menpo', price: 90 },
+      { id: 'oni', name: 'Oni Mask', price: 150 },
+      { id: 'kitsune', name: 'Kitsune Mask', price: 220 },
+      { id: 'skull', name: 'Skull Mask', price: 320 },
+      { id: 'void', name: 'Mask of the Void', price: 800 }
     ],
     torso: [
       { id: 'gi', name: 'Training Gi', price: 0 },
       { id: 'bare', name: 'Bare Chest', price: 0 },
-      { id: 'vest', name: 'Leather Vest', price: 60, hp: 0.02 },
-      { id: 'robe', name: 'Monk Robe', price: 80 },
-      { id: 'fur', name: 'Fur Mantle', price: 160, hp: 0.03 },
-      { id: 'lamellar', name: 'Lamellar Armour', price: 240, hp: 0.06, spd: -0.02 },
-      { id: 'plate', name: 'Steel Breastplate', price: 360, hp: 0.09, spd: -0.04 }
+      { id: 'tunic', name: 'Tunic', price: 8 },
+      { id: 'vest', name: 'Leather Vest', price: 15, hp: 0.01 },
+      { id: 'harness', name: 'Leather Harness', price: 20 },
+      { id: 'robe', name: 'Monk Robe', price: 25 },
+      { id: 'haori', name: 'Haori Jacket', price: 45 },
+      { id: 'fur', name: 'Fur Mantle', price: 60, hp: 0.02 },
+      { id: 'chain', name: 'Chainmail', price: 90, hp: 0.04, spd: -0.01 },
+      { id: 'scale', name: 'Scale Armour', price: 140, hp: 0.05, spd: -0.02 },
+      { id: 'lamellar', name: 'Lamellar Armour', price: 180, hp: 0.06, spd: -0.02 },
+      { id: 'brigandine', name: 'Brigandine', price: 220, hp: 0.06, spd: -0.015 },
+      { id: 'tabard', name: 'Knight\'s Tabard', price: 280, hp: 0.07, spd: -0.03 },
+      { id: 'plate', name: 'Steel Breastplate', price: 380, hp: 0.09, spd: -0.04 },
+      { id: 'dragon', name: 'Dragonscale Cuirass', price: 950, hp: 0.1, spd: -0.02 },
+      { id: 'shadow', name: 'Shadowplate', price: 1300, hp: 0.08, spd: 0.01 }
     ],
     lower: [
       { id: 'trousers', name: 'Trousers', price: 0 },
       { id: 'hakama', name: 'Hakama', price: 0 },
-      { id: 'kilt', name: 'Wrapped Kilt', price: 60 },
-      { id: 'longrobe', name: 'Long Robe', price: 90 },
-      { id: 'greaves', name: 'Greaves', price: 180, hp: 0.03, spd: -0.01 },
-      { id: 'tassets', name: 'Plated Skirt', price: 260, hp: 0.05, spd: -0.02 }
+      { id: 'shorts', name: 'Fight Shorts', price: 6 },
+      { id: 'wrapped', name: 'Wrapped Legs', price: 10 },
+      { id: 'kilt', name: 'Wrapped Kilt', price: 15 },
+      { id: 'loincloth', name: 'Loincloth', price: 20 },
+      { id: 'longrobe', name: 'Long Robe', price: 30 },
+      { id: 'chain', name: 'Mail Chausses', price: 80, hp: 0.02, spd: -0.01 },
+      { id: 'greaves', name: 'Greaves', price: 140, hp: 0.03, spd: -0.01 },
+      { id: 'tassets', name: 'Plated Skirt', price: 220, hp: 0.05, spd: -0.02 },
+      { id: 'warlord', name: 'Warlord\'s Legplate', price: 450, hp: 0.07, spd: -0.025 }
+    ],
+    belt: [
+      { id: 'sash', name: 'Cloth Sash', price: 0 },
+      { id: 'rope', name: 'Rope Belt', price: 0 },
+      { id: 'leather', name: 'Leather Belt', price: 10 },
+      { id: 'obi', name: 'Wide Obi', price: 20 },
+      { id: 'chain', name: 'Chain Belt', price: 45 },
+      { id: 'skull', name: 'Skull Buckle', price: 120 },
+      { id: 'trophy', name: 'Trophy Belt', price: 250 },
+      { id: 'gold', name: 'Champion\'s Belt', price: 600 }
+    ],
+    feet: [
+      { id: 'bare', name: 'Bare Feet', price: 0 },
+      { id: 'wraps', name: 'Foot Wraps', price: 0 },
+      { id: 'sandals', name: 'Sandals', price: 6 },
+      { id: 'tabi', name: 'Tabi', price: 12 },
+      { id: 'boots', name: 'Leather Boots', price: 25 },
+      { id: 'furboots', name: 'Fur Boots', price: 45 },
+      { id: 'sabatons', name: 'Sabatons', price: 120, hp: 0.02, spd: -0.01 },
+      { id: 'gilded', name: 'Gilded Sabatons', price: 500, hp: 0.02 }
     ],
     back: [
       { id: 'none', name: 'Nothing', price: 0 },
-      { id: 'sash', name: 'Long Sash', price: 30 },
-      { id: 'scarf', name: 'Battle Scarf', price: 60 },
-      { id: 'cape', name: 'Cape', price: 120 },
-      { id: 'cloak', name: 'Tattered Cloak', price: 150 }
+      { id: 'sash', name: 'Long Sash', price: 8 },
+      { id: 'scarf', name: 'Battle Scarf', price: 18 },
+      { id: 'cape', name: 'Cape', price: 40 },
+      { id: 'cloak', name: 'Tattered Cloak', price: 55 },
+      { id: 'scabbard', name: 'Back Scabbard', price: 70 },
+      { id: 'shield', name: 'Round Shield', price: 110, hp: 0.02, spd: -0.01 },
+      { id: 'banner', name: 'War Banner', price: 160 },
+      { id: 'royal', name: 'Royal Mantle', price: 350 },
+      { id: 'wings', name: 'Bone Wings', price: 1500 }
     ],
     shoulders: [
       { id: 'none', name: 'Nothing', price: 0 },
-      { id: 'pauldron', name: 'Pauldrons', price: 160, hp: 0.03, spd: -0.01 },
-      { id: 'spiked', name: 'Spiked Pauldrons', price: 260, hp: 0.04, spd: -0.01 }
+      { id: 'cloth', name: 'Cloth Mantle', price: 12 },
+      { id: 'pauldron', name: 'Pauldrons', price: 70, hp: 0.03, spd: -0.01 },
+      { id: 'fur', name: 'Fur Pauldrons', price: 90, hp: 0.02 },
+      { id: 'spiked', name: 'Spiked Pauldrons', price: 140, hp: 0.04, spd: -0.01 },
+      { id: 'sode', name: 'Sode Plates', price: 200, hp: 0.05, spd: -0.02 },
+      { id: 'skull', name: 'Skull Pauldrons', price: 320, hp: 0.04 },
+      { id: 'gilded', name: 'Gilded Pauldrons', price: 700, hp: 0.05 }
     ],
     arms: [
       { id: 'wraps', name: 'Hand Wraps', price: 0 },
       { id: 'none', name: 'Bare Arms', price: 0 },
-      { id: 'bracers', name: 'Iron Bracers', price: 110, hp: 0.02 }
+      { id: 'sleeves', name: 'Sleeves', price: 8 },
+      { id: 'tattoo', name: 'Tattoos', price: 20 },
+      { id: 'leather', name: 'Leather Bracers', price: 30, hp: 0.01 },
+      { id: 'bracers', name: 'Iron Bracers', price: 70, hp: 0.02 },
+      { id: 'chain', name: 'Mail Sleeves', price: 100, hp: 0.025, spd: -0.005 },
+      { id: 'gauntlets', name: 'Plate Gauntlets', price: 160, hp: 0.03, spd: -0.005 },
+      { id: 'spiked', name: 'Spiked Vambraces', price: 260, hp: 0.03 }
+    ],
+    finish: [
+      { id: 'steel', name: 'Steel', price: 0, metal: '#3a3d45', hi: '#9aa0aa', wpn: '#dfe3e8', dark: '#4a4f58' },
+      { id: 'iron', name: 'Dark Iron', price: 0, metal: '#2a2b2f', hi: '#6f737a', wpn: '#a9adb3', dark: '#33363c' },
+      { id: 'bronze', name: 'Bronze', price: 30, metal: '#4a3420', hi: '#c08a4a', wpn: '#d9a066', dark: '#5a3a1c' },
+      { id: 'blackened', name: 'Blackened', price: 60, metal: '#18181b', hi: '#4a4a52', wpn: '#5a5c63', dark: '#1a1a1e' },
+      { id: 'silver', name: 'Silver', price: 120, metal: '#50555e', hi: '#e6ebf2', wpn: '#f4f7fb', dark: '#7a818c' },
+      { id: 'crimson', name: 'Crimson Lacquer', price: 200, metal: '#3a1016', hi: '#d0142c', wpn: '#ead2d6', dark: '#6a1020' },
+      { id: 'jade', name: 'Jade', price: 250, metal: '#16352c', hi: '#58c7a0', wpn: '#c8f0e0', dark: '#1e5a48' },
+      { id: 'gold', name: 'Gold', price: 400, metal: '#4a3a14', hi: '#e8c26a', wpn: '#f2d58a', dark: '#7a5a1a' }
+    ],
+    aura: [
+      { id: 'none', name: 'Nothing', price: 0 },
+      { id: 'embers', name: 'Embers', price: 250 },
+      { id: 'frost', name: 'Frost', price: 300 },
+      { id: 'petals', name: 'Falling Petals', price: 350 },
+      { id: 'sparks', name: 'Lightning', price: 450 },
+      { id: 'shadow', name: 'Shadow', price: 600 },
+      { id: 'blood', name: 'Blood Mist', price: 750 },
+      { id: 'gold', name: 'Golden Motes', price: 1000 },
+      { id: 'void', name: 'The Void', price: 1500 }
     ]
   };
-  const SLOTS = ['head', 'torso', 'lower', 'back', 'shoulders', 'arms'];
-  const SLOT_NAMES = { head: 'Head', torso: 'Torso', lower: 'Legs', back: 'Back', shoulders: 'Shoulders', arms: 'Arms' };
-  const ACCENTS = ['#d0142c', '#e8c26a', '#4a7fd0', '#2fd3a0', '#ec4f97', '#8a6cc0', '#e06a2a', '#f2efe9'];
-  const CLOTHS = ['#1d1d21', '#2a1e18', '#1b2233', '#26301f', '#2e1a26', '#3a3a40'];
+  const SLOTS = ['hair', 'head', 'face', 'torso', 'shoulders', 'arms', 'belt', 'lower', 'feet', 'back', 'finish', 'aura'];
+  const SLOT_NAMES = { hair: 'Hair', head: 'Headwear', face: 'Face', torso: 'Torso', lower: 'Legs', belt: 'Belt', feet: 'Feet', back: 'Back', shoulders: 'Shoulders', arms: 'Arms', finish: 'Metal', aura: 'Aura' };
+  /** Free colour choices in the creator. */
+  const ACCENTS = ['#d0142c', '#ff5a1f', '#e06a2a', '#e8c26a', '#c8e04a', '#2fd3a0', '#58c7c0', '#7ad8ff', '#4a7fd0', '#6b4cff', '#8a6cc0', '#c05cff', '#ec4f97', '#ff8ad0', '#f2efe9', '#9aa0aa'];
+  const CLOTHS = ['#1d1d21', '#2a1e18', '#3a2414', '#1b2233', '#142a3a', '#26301f', '#1e3a2a', '#2e1a26', '#3a1418', '#2a1838', '#3a3a40', '#4a4438'];
+  const HAIR_COLORS = ['#141216', '#3a2618', '#5a2014', '#a8884a', '#8a8a90', '#e6e2da', '#8a1020', '#1e3a6a', '#1e4a2a', '#4a2a6a'];
+  const EYE_COLORS = ['#f2efe9', '#ff3048', '#ffd27a', '#ff8a3a', '#8fe3ff', '#6affb0', '#c08aff', '#ff8ad0', '#6b4cff'];
+  const SKINS = ['#141417', '#1c1a1a', '#2a1c14', '#30241a', '#2a2828', '#161a22'];
+  const COLOR_KEYS = { accent: ACCENTS, trim: ACCENTS, cloth: CLOTHS, hairColor: HAIR_COLORS, eyes: EYE_COLORS, skin: SKINS };
 
-  /** Weapon prices at the Blacksmith. Fists and a staff are free. */
+  /** Weapon prices at the Blacksmith. Fists and a staff are free;
+   *  legendary weapons cost a fortune. */
   const WEAPON_PRICE = {
-    bare_hands: 0, bo_staff: 0, jian: 120, sai: 140, dao: 160, war_club: 160, trident: 220, nodachi: 260,
-    katana: 200, warhammer: 240, twin_daggers: 180, scythe: 260, greatsword: 280, spear: 180, rapier: 200,
-    flail: 220, gauntlets: 200, sickles: 200, axe: 200, glaive: 240, mace: 240, whip: 220, tonfa: 160,
-    cane_sword: 180, halberd: 260, war_fans: 200, cleaver: 180, longsword: 240, kusarigama: 260
+    bare_hands: 0, bo_staff: 0,
+    // common steel
+    sai: 25, tonfa: 25, jian: 30, war_club: 30, cane_sword: 35, dao: 40, trident: 50, nodachi: 60,
+    // champions' weapons (half price once won in the Campaign)
+    spear: 60, twin_daggers: 70, axe: 70, cleaver: 70, gauntlets: 75, katana: 80, rapier: 80, sickles: 80, war_fans: 80,
+    whip: 85, flail: 90, mace: 90, glaive: 95, warhammer: 100, longsword: 100, halberd: 105, scythe: 110, greatsword: 110, kusarigama: 120,
+    // premium
+    meteor_hammer: 160, khopesh: 180, tekko_claws: 200, naginata: 230, zweihander: 280, claymore: 300, executioner: 340, guandao: 390, twin_katanas: 450,
+    // legendary
+    ryujin: 500, stormcaller: 750, soulreaver: 950, thunder_maul: 1200, dawnblade: 1450, oblivion: 1700, godslayer: 2000
   };
-  const STYLE_PRICE = 150;
+  /** How rare a price makes an item (shown on shop cards). */
+  const rarity = (price) => (price >= 500 ? 'Legendary' : price > 200 ? 'Epic' : price > 60 ? 'Rare' : price > 20 ? 'Fine' : price > 0 ? 'Common' : 'Starter');
+  const STYLE_PRICE = 40;
+  const CHI_PRICE = 80;
   /** Attributes trained at the Dojo: 1..10 each. */
   const ATTRS = {
     str: { name: 'Strength', desc: 'Damage of every strike and throw.' },
@@ -94,21 +206,44 @@
     tec: { name: 'Technique', desc: 'Stamina efficiency and throw power.' }
   };
   const ATTR_MAX = 10;
-  const trainCost = (lv) => 40 + lv * 35;
+  const trainCost = (lv) => 3 + lv * 2;
 
   const CUSTOM_IDS = ['custom1', 'custom2'];
 
-  function blankSpec(id) {
-    return {
-      id, name: id === 'custom1' ? 'Wanderer' : 'Outcast', body: 'm', weapon: 'bare_hands', art: 'brawler',
-      head: 'crop', torso: 'gi', lower: 'trousers', back: 'none', shoulders: 'none', arms: 'wraps',
-      accent: id === 'custom1' ? '#d0142c' : '#e8c26a', cloth: '#1d1d21',
-      attrs: { str: 1, end: 1, agi: 1, tec: 1 }, wins: 0, created: false
-    };
+  /** Defaults for every look field (fighters made before the wardrobe grew get these). */
+  const LOOK_DEFAULTS = {
+    body: 'm', hair: 'crop', head: 'none', face: 'none', torso: 'gi', lower: 'trousers', belt: 'sash', feet: 'bare',
+    back: 'none', shoulders: 'none', arms: 'wraps', finish: 'steel', aura: 'none',
+    accent: '#d0142c', trim: null, cloth: '#1d1d21', hairColor: '#141216', eyes: '#f2efe9', skin: '#141417'
+  };
+  const HAIRS = ['crop', 'topknot', 'long'];
+  /** Old saves kept hair and hats in one "head" slot, and the Oni mask there too. */
+  function upgradeSpec(s) {
+    if (!s || s.hair) return s;
+    s = Object.assign({}, s);
+    if (HAIRS.includes(s.head)) { s.hair = s.head; s.head = 'none'; }
+    else { s.hair = 'crop'; if (s.head === 'mask') { s.face = 'oni'; s.head = 'none'; } }
+    return s;
+  }
+  /** A complete look: missing fields filled in, unknown items replaced. */
+  function normalize(spec) {
+    const s = Object.assign({}, LOOK_DEFAULTS, upgradeSpec(spec) || {});
+    for (const slot of SLOTS) if (!GEAR[slot].some((g) => g.id === s[slot])) s[slot] = GEAR[slot][0].id;
+    if (!s.trim) s.trim = s.accent;
+    return s;
   }
 
+  function blankSpec(id) {
+    return Object.assign({}, LOOK_DEFAULTS, {
+      id, name: id === 'custom1' ? 'Wanderer' : 'Outcast', weapon: 'bare_hands', art: 'brawler',
+      accent: id === 'custom1' ? '#d0142c' : '#e8c26a',
+      attrs: { str: 1, end: 1, agi: 1, tec: 1 }, wins: 0, created: false
+    });
+  }
+
+  const VERSION = 2;
   function blank() {
-    return { coins: 120, earned: 0, owned: { weapons: [], gear: [], styles: [] }, customs: {}, version: 1 };
+    return { coins: 20, earned: 0, owned: { weapons: [], gear: [], styles: [] }, customs: {}, version: VERSION };
   }
 
   /* ------------------------------------------------------------------
@@ -116,15 +251,25 @@
    * ------------------------------------------------------------------ */
   let cache = null;
   const Profile = {
-    KEY, BODIES, GEAR, SLOTS, SLOT_NAMES, ACCENTS, CLOTHS, WEAPON_PRICE, STYLE_PRICE, ATTRS, ATTR_MAX, CUSTOM_IDS, trainCost,
+    KEY, BODIES, GEAR, SLOTS, SLOT_NAMES, ACCENTS, CLOTHS, HAIR_COLORS, EYE_COLORS, SKINS, COLOR_KEYS, WEAPON_PRICE, STYLE_PRICE, CHI_PRICE,
+    ATTRS, ATTR_MAX, CUSTOM_IDS, trainCost, rarity, normalize, LOOK_DEFAULTS,
 
     get() {
       if (cache) return cache;
       let p = null;
       try { const raw = localStorage.getItem(KEY); p = raw ? JSON.parse(raw) : null; } catch (e) { p = null; }
+      const old = p && (p.version || 1) < VERSION;
       p = Object.assign(blank(), p || {});
       p.owned = Object.assign({ weapons: [], gear: [], styles: [] }, p.owned || {});
       p.customs = p.customs || {};
+      if (old) {
+        // the economy was rescaled (wins pay a few coins now): savings shrink to match
+        p.coins = Math.round((p.coins || 0) / 10);
+        p.owned.gear = p.owned.gear.map((g) => (g === 'head:mask' ? 'face:oni' : g));
+        for (const id in p.customs) p.customs[id] = upgradeSpec(p.customs[id]);
+        p.version = VERSION;
+        try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) { /* ignore */ }
+      }
       cache = p;
       return p;
     },
@@ -152,7 +297,11 @@
       const won = REP.Storage.getUnlocks().weapons.includes(id);
       return won ? Math.round(base / 2) : base;
     },
-    shopWeapons() { return Object.keys(WEAPON_PRICE).filter((id) => REP.Weapons[id]); },
+    /** Weapons for sale, the most expensive first. */
+    shopWeapons() { return Object.keys(WEAPON_PRICE).filter((id) => REP.Weapons[id]).sort((a, b) => WEAPON_PRICE[b] - WEAPON_PRICE[a]); },
+    /** A slot's items, the most expensive first. */
+    shopGear(slot) { return GEAR[slot].slice().sort((a, b) => b.price - a.price); },
+    finishOf(spec) { return this.gearItem('finish', spec.finish); },
     gearItem(slot, id) { return GEAR[slot].find((g) => g.id === id) || GEAR[slot][0]; },
     ownsGear(slot, id) { const g = this.gearItem(slot, id); return !g.price || this.get().owned.gear.includes(slot + ':' + id); },
     ownsStyle(id) { return REP.Arts.BASIC_STYLES.includes(id) || this.get().owned.styles.includes(id); },
@@ -172,7 +321,8 @@
     previewSpec: null,
     spec(id) {
       const p = this.get();
-      const s = Object.assign(blankSpec(id), p.customs[id] || {});
+      const s = Object.assign(blankSpec(id), upgradeSpec(p.customs[id]) || {});
+      for (const slot of SLOTS) if (!GEAR[slot].some((g) => g.id === s[slot])) s[slot] = GEAR[slot][0].id;
       s.attrs = Object.assign({ str: 1, end: 1, agi: 1, tec: 1 }, s.attrs || {});
       s.id = id;
       return s;
@@ -230,6 +380,8 @@
       const art = REP.Arts.ARTS[spec.art] || REP.Arts.ARTS.brawler;
       const pip = (v) => Math.max(1, Math.min(5, Math.round(v)));
       const lv = this.level(spec);
+      spec = normalize(spec);
+      const fin = this.finishOf(spec);
       const def = {
         id, name: spec.name || 'Wanderer', title: lv >= 30 ? 'Master of the Road' : lv >= 18 ? 'Seasoned Fighter' : lv >= 8 ? 'Rising Student' : 'Untested Novice',
         weapon: wp.id, style: art.name, personality: 'balanced', custom: true, art: spec.art,
@@ -243,7 +395,7 @@
         },
         special: (wp.specials || []).map((k) => REP.SPECIALS[k] ? REP.SPECIALS[k].name : k).join(' · ') || 'None',
         look: Object.assign({ lineW: 5.5, head: 'plain', accessories: [] },
-          { metal: '#dfe3e8', metalDark: '#4a4f58', handle: '#2a1a12', glint: '#ffffff' },
+          { metal: fin.wpn, metalDark: fin.dark, handle: '#2a1a12', glint: '#ffffff' },
           { body: '#f2efe9', accent: spec.accent, scale: B.scale }),
         traits: (B.traits || []).slice(),
         hpMul: m.hp, dmgMul: m.dmg, speedMul: m.speed, staMul: m.sta, throwMul: m.thr,
@@ -260,30 +412,25 @@
     reward(res, ms, ctx) {
       ctx = ctx || {};
       const lines = [];
-      const add = (label, n) => { n = Math.round(n); if (n > 0) lines.push([label, n]); };
+      if (!res.playerWon) return { total: 0, lines, note: 'Losses pay nothing.' };
       const me = (ms && ms.p[0]) || {};
-      if (!res.playerWon) {
-        add('For the effort', 10 + Math.min(20, (me.hits || 0)));
-      } else {
-        add(ctx.boss ? 'Boss defeated' : 'Victory', ctx.base || (ctx.boss ? 300 : 50));
-        if (res.roundWins[1] === 0) add('Flawless match', 30);
-        if (ms && ms.perfect) add('Perfect round' + (ms.perfect > 1 ? ' ×' + ms.perfect : ''), 40 * ms.perfect);
-        if (ms && ms.hpLeft) add('Health left', 30 * ms.hpLeft);
-        if ((me.maxCombo || 0) >= 8) add(`${me.maxCombo}-hit combo`, 40); else if ((me.maxCombo || 0) >= 5) add(`${me.maxCombo}-hit combo`, 20);
-        if (me.counters) add('Counter hits', Math.min(40, me.counters * 6));
-        if (me.parries) add('Parries', Math.min(40, me.parries * 6));
-        if (me.throws) add('Throws', Math.min(40, me.throws * 8));
-        if (me.routes) add('Combo routes', Math.min(30, me.routes * 5));
-        if (!me.spam) add('Clean fighting', 15);
-        if (ms && ms.seconds && ms.seconds < 35 * (res.roundWins[0] || 1)) add('Swift victory', 20);
-      }
-      const mul = { easy: 0.75, normal: 1, hard: 1.3, brutal: 1.6 }[ctx.difficulty] || 1;
-      let total = lines.reduce((t, l) => t + l[1], 0);
-      if (mul !== 1 && total > 0) { const extra = Math.round(total * (mul - 1)); lines.push([`Difficulty ×${mul}`, extra]); total += extra; }
-      return { total: Math.max(0, total), lines };
+      // an ordinary win pays 2 to 5 coins, by how well it was fought
+      const cap = ctx.difficulty === 'easy' ? 3 : 5;
+      let total = 0;
+      const add = (label, n) => { n = Math.min(n, cap - total); if (n > 0) { lines.push([label, n]); total += n; } };
+      add('Victory', 2);
+      if (res.roundWins[1] === 0) add('Flawless match', 1);
+      const skill = ((me.maxCombo || 0) >= 5 ? 1 : 0) + (me.counters || 0) + (me.parries || 0) + (me.throws || 0) + (me.routes || 0);
+      if (skill >= 3 && !me.spam) add('Skilful fighting', 1);
+      if (ms && ms.perfect) add('Perfect round', 1);
+      else if (ctx.difficulty === 'hard' || ctx.difficulty === 'brutal') add('Hard fight', 1);
+      if (ctx.mul > 1) { const extra = total * (ctx.mul - 1); lines.push([ctx.mulLabel || `Champion ×${ctx.mul}`, extra]); total += extra; }
+      if (ctx.bonus) { lines.push([ctx.bonusLabel || 'Boss defeated', ctx.bonus]); total += ctx.bonus; }
+      return { total, lines };
     },
     /** Award a reward and return the HTML summary for the result screen. */
     award(rw) {
+      if (rw && !rw.total && rw.note) return `<div class="coin-break"><span>${REP.U.escapeHTML(rw.note)}</span><b>0 ◈</b></div>`;
       if (!rw || !rw.total) return '';
       this.addCoins(rw.total);
       const rows = rw.lines.map((l) => `<span>${REP.U.escapeHTML(l[0])}</span><b>${l[1] < 0 ? "−" + (-l[1]) : "+" + l[1]}</b>`).join('');

@@ -565,5 +565,7 @@
     g.restore();
   }
 
-  REP.Stages = { ARENAS, LAYERS, DRAW_LAYERS: ['far', 'mid', 'near'], PAR, build, paintPreview, FB, rgba };
+  // the painting toolkit, shared with the Story mode arenas (arenas-world.js)
+  const T = { rgba, vgrad, ridge, fog, moon, clouds, tower, citadel, column, arch, banner, torii, pagoda, deadTree, smoke, wall, spears, rubble, rooftops, trophy, chainDown, haze };
+  REP.Stages = { ARENAS, LAYERS, DRAW_LAYERS: ['far', 'mid', 'near'], PAR, build, paintPreview, FB, rgba, T, CLASSIC: Object.keys(ARENAS) };
 })();
