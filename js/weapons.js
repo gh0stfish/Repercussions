@@ -176,7 +176,8 @@
       const L = wp.length * s, f = c.facing, nx = -dy * f, ny = dx * f;
       Draw._haft(ctx, x, y, dx, dy, 24 * s, L, s, c, 3.8);
       const bx = x + dx * L, by = y + dy * L;
-      const tx = bx + dx * 30 * s + nx * 6 * s, ty = by + dy * 30 * s + ny * 6 * s;
+      const BL = (wp.bladeLen || 30) * s;
+      const tx = bx + dx * BL + nx * 6 * s, ty = by + dy * BL + ny * 6 * s;
       ctx.fillStyle = c.metal;
       ctx.beginPath();
       ctx.moveTo(bx - nx * 3 * s, by - ny * 3 * s);
@@ -184,6 +185,15 @@
       ctx.quadraticCurveTo(bx + dx * 14 * s + nx * 9 * s, by + dy * 14 * s + ny * 9 * s, bx + nx * 4 * s, by + ny * 4 * s);
       ctx.closePath(); ctx.fill();
       line(ctx, bx - nx * 5 * s, by - ny * 5 * s, bx + nx * 5 * s, by + ny * 5 * s, 2.5 * s, c.metalDark);
+      if (wp.tassel) { // a horsehair tassel under the blade
+        const sway = Math.sin((c.time || 0) * 6) * 3 * s;
+        ctx.strokeStyle = c.accent; ctx.lineWidth = 2.6 * s;
+        for (const k of [-2, 0, 2]) { ctx.beginPath(); ctx.moveTo(bx - dx * 3 * s, by - dy * 3 * s); ctx.lineTo(bx - dx * 12 * s + nx * (k * s + sway), by - dy * 12 * s + ny * (k * s) + 9 * s); ctx.stroke(); }
+      }
+      if (wp.big) { // a broad back spine (guandao)
+        ctx.fillStyle = c.metal;
+        ctx.beginPath(); ctx.moveTo(bx - nx * 3 * s, by - ny * 3 * s); ctx.lineTo(bx + dx * 10 * s - nx * 8 * s, by + dy * 10 * s - ny * 8 * s); ctx.lineTo(bx + dx * 16 * s - nx * 3 * s, by + dy * 16 * s - ny * 3 * s); ctx.closePath(); ctx.fill();
+      }
       tipOut.x = tx; tipOut.y = ty; return tipOut;
     },
 
@@ -329,19 +339,63 @@
 
     cleaver(ctx, wp, x, y, dx, dy, s, c) {
       const L = wp.length * s, f = c.facing, nx = -dy * f, ny = dx * f;
-      line(ctx, x - dx * 6 * s, y - dy * 6 * s, x + dx * 6 * s, y + dy * 6 * s, 4.5 * s, c.handle);
-      const bw = 13 * s;
+      const B0 = (wp.bladeFrom || 6) * s;
+      line(ctx, x - dx * (wp.haftBack || 6) * s, y - dy * (wp.haftBack || 6) * s, x + dx * B0 + dx * 2 * s, y + dy * B0 + dy * 2 * s, 4.5 * s, c.handle);
+      const bw = (wp.bladeW || 13) * s, bk = wp.bladeFrom ? 0.6 : 1;
       ctx.fillStyle = c.metal; ctx.strokeStyle = '#050505'; ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(x + dx * 6 * s - nx * 2 * s, y + dy * 6 * s - ny * 2 * s);
+      ctx.moveTo(x + dx * B0 - nx * 2 * s, y + dy * B0 - ny * 2 * s);
       ctx.lineTo(x + dx * L - nx * 2 * s, y + dy * L - ny * 2 * s);
       ctx.lineTo(x + dx * L + nx * bw, y + dy * L + ny * bw);
-      ctx.lineTo(x + dx * 8 * s + nx * bw, y + dy * 8 * s + ny * bw);
+      ctx.lineTo(x + dx * B0 + dx * 2 * s + nx * bw * bk, y + dy * B0 + dy * 2 * s + ny * bw * bk);
       ctx.closePath(); ctx.fill(); ctx.stroke();
       ctx.fillStyle = '#050505';
       ctx.beginPath(); ctx.arc(x + dx * (L - 6 * s) + nx * 3 * s, y + dy * (L - 6 * s) + ny * 3 * s, 2 * s, 0, Math.PI * 2); ctx.fill();
       tipOut.x = x + dx * L + nx * bw * 0.6; tipOut.y = y + dy * L + ny * bw * 0.6; return tipOut;
     },
+    /** Khopesh: a short grip running into a hooked, sickle-shaped sword. */
+    khopesh(ctx, wp, x, y, dx, dy, s, c) {
+      const L = wp.length * s, f = c.facing, nx = -dy * f, ny = dx * f;
+      line(ctx, x - dx * 6 * s, y - dy * 6 * s, x + dx * 4 * s, y + dy * 4 * s, 4 * s, c.handle);
+      const sx = x + dx * 4 * s, sy = y + dy * 4 * s, k = L * 0.45;
+      const ex = sx + dx * k, ey = sy + dy * k;
+      line(ctx, sx, sy, ex, ey, 3 * s, c.metalDark);
+      const tx = ex + dx * L * 0.42 - nx * L * 0.42, ty = ey + dy * L * 0.42 - ny * L * 0.42;
+      ctx.fillStyle = c.metal; ctx.strokeStyle = '#050505'; ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(ex - nx * 2 * s, ey - ny * 2 * s);
+      ctx.quadraticCurveTo(ex + dx * L * 0.5 + nx * 9 * s, ey + dy * L * 0.5 + ny * 9 * s, tx, ty);
+      ctx.quadraticCurveTo(ex + dx * L * 0.3 + nx * 1 * s, ey + dy * L * 0.3 + ny * 1 * s, ex + nx * 3 * s, ey + ny * 3 * s);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      tipOut.x = tx; tipOut.y = ty; return tipOut;
+    },
+
+    /** Tekko claws: a fist plate with three long curved blades. */
+    claws(ctx, wp, x, y, dx, dy, s, c) {
+      const L = wp.length * s, f = c.facing, nx = -dy * f, ny = dx * f;
+      ctx.fillStyle = c.metalDark; ctx.strokeStyle = '#050505'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.arc(x + dx * 2 * s, y + dy * 2 * s, 5.5 * s, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = c.metal; ctx.lineWidth = 2.2 * s;
+      for (const k of [-3.5, 0, 3.5]) {
+        const bx = x + dx * 5 * s + nx * k * s, by = y + dy * 5 * s + ny * k * s;
+        ctx.beginPath(); ctx.moveTo(bx, by);
+        ctx.quadraticCurveTo(bx + dx * L * 0.6, by + dy * L * 0.6, bx + dx * L - nx * 4 * s, by + dy * L - ny * 4 * s);
+        ctx.stroke();
+      }
+      tipOut.x = x + dx * (L + 5 * s); tipOut.y = y + dy * (L + 5 * s); return tipOut;
+    },
+
+    /** Meteor hammer: a rope with a heavy weight at the end. */
+    meteor(ctx, wp, x, y, dx, dy, s, c) {
+      const t = Draw._chain(ctx, x, y, dx, dy, wp.length * s, s, c, false);
+      const bx = t.x, by = t.y, r = 8 * s;
+      ctx.fillStyle = c.metal; ctx.strokeStyle = '#050505'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = c.accent; ctx.lineWidth = 1.6 * s;
+      ctx.beginPath(); ctx.arc(bx, by, r * 0.55, 0, Math.PI * 2); ctx.stroke();
+      tipOut.x = bx; tipOut.y = by; return tipOut;
+    },
+
     /** Straight or slightly curved blade with a guard (katana, sword). */
     blade(ctx, wp, x, y, dx, dy, s, c) {
       const L = wp.length * s, H = (wp.handle || 12) * s;
@@ -361,6 +415,15 @@
       // edge glint
       ctx.strokeStyle = c.glint; ctx.lineWidth = 1 * s;
       ctx.beginPath(); ctx.moveTo(bx + nx * s, by + ny * s); ctx.quadraticCurveTo(mx + nx * s, my + ny * s, tx, ty); ctx.stroke();
+      if (wp.flukes) { // parrying hooks a hand's width above the guard
+        const fx = gx + dx * 11 * s, fy = gy + dy * 11 * s;
+        line(ctx, fx - nx * 5 * s, fy - ny * 5 * s, fx + nx * 5 * s, fy + ny * 5 * s, 2.4 * s, c.metalDark);
+      }
+      if (wp.rune) { // a glowing fuller down the middle of the blade
+        ctx.strokeStyle = c.accent; ctx.lineWidth = 1.3 * s;
+        const k = 0.15;
+        ctx.beginPath(); ctx.moveTo(bx + (tx - bx) * k, by + (ty - by) * k); ctx.quadraticCurveTo(mx, my, bx + (tx - bx) * 0.82 - nx * curve * 0.3, by + (ty - by) * 0.82 - ny * curve * 0.3); ctx.stroke();
+      }
       tipOut.x = tx; tipOut.y = ty;
       return tipOut;
     },
@@ -524,6 +587,13 @@
     lifesteal: { name: 'Lifesteal', desc: 'Recovers health equal to a fifth of the damage dealt.' },
     bleed: { name: 'Bleed', desc: 'Clean hits open wounds that drain a little extra health.' },
     swift: { name: 'Swift', desc: 'Dashes cost less stamina and stamina recovers faster.' },
+    ignite: { name: 'Ignite', desc: 'Hits set the target ablaze: they burn for a second and a half.' },
+    storm: { name: 'Storm', desc: 'Every hit arcs lightning for extra damage; heavy hits hold the target a moment longer.' },
+    vampiric: { name: 'Vampiric', desc: 'Recovers health equal to a third of the damage dealt.' },
+    reaper: { name: 'Reaper', desc: 'Deals 50% more damage to an opponent below a third of their health.' },
+    radiant: { name: 'Radiant', desc: 'Blocked blows still burn through: three times the chip damage, and every hit mends a little.' },
+    phantom: { name: 'Phantom', desc: 'Dodges cost no stamina and recover faster; dash strikes hit 35% harder.' },
+    godslayer: { name: 'Godslayer', desc: '15% more damage on every blow, cuts through super armor and tears at guards.' },
     collector: { name: 'The Collection', desc: 'Vharzun draws power from the champions he has taken. Lifesteal, armor and a relentless guard.' }
   };
 
@@ -720,6 +790,118 @@
       trail: { color: '#7ad8ff' }, specials: ['reach', 'bleed'],
       desc: 'A fisherman\'s spear with three barbed points.'
     },
+    /* Premium steel: forged at the Blacksmith for a fair fortune. */
+    meteor_hammer: {
+      id: 'meteor_hammer', name: 'Meteor Hammer', moveset: 'chain', draw: 'meteor', grip: 'one', length: 76, tier: 'premium',
+      stats: { range: 1.12, speed: 1, damage: 1.06, knockback: 1.2 },
+      trail: { color: '#cfd6dd', style: 'smear' }, specials: ['reach', 'crusher', 'launcher'],
+      desc: 'An iron ball on a long rope, spun until it hums.'
+    },
+    khopesh: {
+      id: 'khopesh', name: 'Khopesh', moveset: 'axe', draw: 'khopesh', grip: 'one', length: 46, tier: 'premium',
+      stats: { range: 1, speed: 1.08, damage: 1.06, knockback: 1 },
+      trail: { color: '#e8c26a' }, specials: ['bleed', 'guardbreak'],
+      desc: 'A sickle-sword of the river kings. Its hook drags shields aside.'
+    },
+    tekko_claws: {
+      id: 'tekko_claws', name: 'Tekko Claws', moveset: 'fist', draw: 'claws', grip: 'dual', length: 20, tier: 'premium',
+      stats: { range: 1.05, speed: 1.14, damage: 1, knockback: 0.95 },
+      trail: { color: '#ff2a44' }, specials: ['flurry', 'bleed', 'swift'],
+      desc: 'Three hooked blades over each fist. Every punch is a cut.'
+    },
+    naginata: {
+      id: 'naginata', name: 'Naginata', moveset: 'spear', draw: 'glaive', grip: 'two', gripSep: 22, length: 70, bladeLen: 36, tier: 'premium',
+      stats: { range: 1.12, speed: 1.08, damage: 1, knockback: 1 },
+      trail: { color: '#f2efe9' }, specials: ['reach', 'swift', 'precision'],
+      desc: 'A long curved blade on an oak pole. Keeps whole crowds at bay.'
+    },
+    zweihander: {
+      id: 'zweihander', name: 'Zweihänder', moveset: 'greatsword', draw: 'blade', grip: 'two', gripSep: 11, tier: 'premium',
+      length: 80, handle: 20, curve: 0, width: 5, guard: 11, flukes: true,
+      stats: { range: 1.06, speed: 0.96, damage: 1.12, knockback: 1.15 },
+      trail: { color: '#dfe4ea' }, specials: ['armor', 'reach', 'crusher'],
+      desc: 'A mercenary\'s two-hander, longer than a man and twice as stubborn.'
+    },
+    claymore: {
+      id: 'claymore', name: 'Claymore', moveset: 'greatsword', draw: 'blade', grip: 'two', gripSep: 10, tier: 'premium',
+      length: 72, handle: 17, curve: 0, width: 5, guard: 10,
+      stats: { range: 1.02, speed: 1, damage: 1.12, knockback: 1.2 },
+      trail: { color: '#dfe4ea', embers: true }, specials: ['armor', 'guardbreak', 'heavyweight'],
+      desc: 'A highland blade with a crossguard sloped to catch the sky.'
+    },
+    executioner: {
+      id: 'executioner', name: 'Executioner\'s Axe', moveset: 'axe', draw: 'cleaver', grip: 'two', gripSep: 14, length: 56, bladeW: 16, bladeFrom: 30, haftBack: 20, tier: 'premium',
+      stats: { range: 1, speed: 0.92, damage: 1.2, knockback: 1.2 },
+      trail: { color: '#ff2a44', style: 'smear', embers: true }, specials: ['armor', 'bleed', 'crusher'],
+      desc: 'A square, heavy blade built for one job, and for doing it once.'
+    },
+    guandao: {
+      id: 'guandao', name: 'Guandao', moveset: 'spear', draw: 'glaive', grip: 'two', gripSep: 22, length: 70, bladeLen: 40, tassel: true, big: true, tier: 'premium',
+      stats: { range: 1.12, speed: 1, damage: 1.12, knockback: 1.15 },
+      trail: { color: '#e8c26a', style: 'smear' }, specials: ['reach', 'guardbreak', 'armor'],
+      desc: 'The green dragon crescent blade: a general\'s glaive with a horsehair tassel.'
+    },
+    twin_katanas: {
+      id: 'twin_katanas', name: 'Twin Katanas', moveset: 'dual', draw: 'blade', grip: 'dual', tier: 'premium',
+      length: 48, handle: 11, curve: 2.6, width: 2.6, guard: 3.5,
+      stats: { range: 1.06, speed: 1.14, damage: 1.04, knockback: 0.95 },
+      trail: { style: 'arc', color: '#ff2a44', width: 0.8 }, specials: ['flurry', 'precision', 'quickdraw'],
+      desc: 'Two blades, one in each hand. Only madmen and legends fight like this.'
+    },
+
+    /* Legendary weapons: forged from relics. Ruinously expensive, and worth it. */
+    ryujin: {
+      id: 'ryujin', name: 'Ryujin, Dragonbone Blade', moveset: 'katana', draw: 'blade', grip: 'two', gripSep: 9, tier: 'legendary',
+      length: 62, handle: 14, curve: 4, width: 3.4, guard: 5, rune: true,
+      tint: { metal: '#f1e6cf', metalDark: '#5a1810', handle: '#1a0d0a', glint: '#fff8e6', accent: '#ff5a1f' }, aura: '#ff5a1f',
+      stats: { range: 1.04, speed: 1.14, damage: 1.14, knockback: 0.95 },
+      trail: { style: 'arc', color: '#ff5a1f', width: 0.9, embers: true, force: true }, specials: ['precision', 'quickdraw', 'ignite'],
+      desc: 'Carved from the jaw of a sea dragon. Its cuts keep burning.'
+    },
+    stormcaller: {
+      id: 'stormcaller', name: 'Stormcaller', moveset: 'spear', draw: 'spear', grip: 'two', gripSep: 20, length: 76, tier: 'legendary',
+      tint: { metal: '#d8f2ff', metalDark: '#1d3a5a', handle: '#0e1726', glint: '#ffffff', accent: '#7ad8ff' }, aura: '#7ad8ff', crackle: '#c9f0ff',
+      stats: { range: 1.12, speed: 1.1, damage: 1.1, knockback: 1.05 },
+      trail: { color: '#7ad8ff', force: true }, specials: ['reach', 'storm', 'swift'],
+      desc: 'A spear that was struck by lightning a hundred times and kept the charge.'
+    },
+    soulreaver: {
+      id: 'soulreaver', name: 'Soulreaver', moveset: 'scythe', draw: 'scythe', grip: 'two', gripSep: 22, length: 74, bladeLen: 52, glow: true, tier: 'legendary',
+      tint: { metal: '#c9b8e8', metalDark: '#241433', handle: '#120a18', glint: '#f3ecff', accent: '#a35cff' }, aura: '#a35cff',
+      stats: { range: 1.1, speed: 1.02, damage: 1.16, knockback: 1.05 },
+      trail: { color: '#a35cff', style: 'smear', force: true }, specials: ['reach', 'vampiric', 'reaper'],
+      desc: 'It does not cut flesh. It cuts the thread that holds the soul to it.'
+    },
+    thunder_maul: {
+      id: 'thunder_maul', name: 'Thunder Maul', moveset: 'hammer', draw: 'hammer', grip: 'two', gripSep: 15, length: 62, headW: 15, headH: 15, tier: 'legendary',
+      tint: { metal: '#c7d3e0', metalDark: '#22303f', handle: '#140f0c', glint: '#ffffff', accent: '#7ad8ff' }, aura: '#7ad8ff', crackle: '#e6f8ff',
+      stats: { range: 1.06, speed: 0.98, damage: 1.24, knockback: 1.4 },
+      trail: { color: '#9fe2ff', style: 'smear', embers: true, force: true }, specials: ['armor', 'guardbreak', 'shockwave', 'storm'],
+      desc: 'Every blow lands twice: once in iron, once in thunder.'
+    },
+    dawnblade: {
+      id: 'dawnblade', name: 'The Dawnblade', moveset: 'greatsword', draw: 'blade', grip: 'two', gripSep: 10, tier: 'legendary',
+      length: 76, handle: 18, curve: 0, width: 6, guard: 11, rune: true,
+      tint: { metal: '#fff4d6', metalDark: '#8a6a22', handle: '#3a2410', glint: '#ffffff', accent: '#ffd27a' }, aura: '#ffd27a',
+      stats: { range: 1.06, speed: 1.02, damage: 1.22, knockback: 1.2 },
+      trail: { color: '#ffd27a', style: 'smear', embers: true, force: true }, specials: ['armor', 'radiant', 'ignite'],
+      desc: 'Forged at first light on the last day of a war. It has never lost a duel.'
+    },
+    oblivion: {
+      id: 'oblivion', name: 'Oblivion Fangs', moveset: 'dual', draw: 'dagger', grip: 'dual', length: 26, tier: 'legendary',
+      tint: { metal: '#2a2733', metalDark: '#0b0a0f', handle: '#060509', glint: '#9a8cff', accent: '#6b4cff' }, aura: '#6b4cff',
+      stats: { range: 1.04, speed: 1.22, damage: 1.08, knockback: 0.95 },
+      trail: { color: '#6b4cff', force: true }, specials: ['flurry', 'phantom', 'reaper', 'bleed'],
+      desc: 'Two fangs of black glass. Those they cut are forgotten by morning.'
+    },
+    godslayer: {
+      id: 'godslayer', name: 'Godslayer', moveset: 'katana', draw: 'blade', grip: 'two', gripSep: 12, tier: 'legendary',
+      length: 84, handle: 20, curve: 4.5, width: 3.8, guard: 6, rune: true,
+      tint: { metal: '#1a1a1f', metalDark: '#050506', handle: '#0a0a0c', glint: '#ff6b7d', accent: '#ff1e3c' }, aura: '#ff1e3c',
+      stats: { range: 1.1, speed: 1.1, damage: 1.28, knockback: 1.05 },
+      trail: { style: 'arc', color: '#ff1e3c', width: 1, embers: true, force: true }, specials: ['precision', 'reach', 'godslayer', 'vampiric'],
+      desc: 'The blade that ended the old gods. It is still hungry.'
+    },
     reliquary: {
       id: 'reliquary', name: 'The Reliquary', moveset: 'scythe', draw: 'scythe', grip: 'two', gripSep: 22, length: 78, bladeLen: 54, glow: true,
       stats: { range: 1.12, speed: 1.02, damage: 1.15, knockback: 1.15 },
@@ -730,9 +912,36 @@
 
   Object.values(Weapons).forEach(compileWeapon);
 
+  /** Legendary weapons carry their own steel and glow, whatever the wielder's look. */
+  function tinted(wp, colors) {
+    const t = wp._tc || (wp._tc = {});
+    t.metal = wp.tint.metal || colors.metal; t.metalDark = wp.tint.metalDark || colors.metalDark;
+    t.handle = wp.tint.handle || colors.handle; t.glint = wp.tint.glint || colors.glint;
+    t.accent = wp.tint.accent || colors.accent;
+    t.facing = colors.facing; t.ext = colors.ext; t.time = colors.time;
+    return t;
+  }
   function drawWeapon(ctx, wp, x, y, dx, dy, s, colors) {
     const fn = Draw[wp.draw] || Draw.blade;
-    return fn(ctx, wp, x, y, dx, dy, s, colors);
+    if (!wp.tint || colors.noTint) return fn(ctx, wp, x, y, dx, dy, s, colors);
+    const c = tinted(wp, colors);
+    if (!wp.aura) return fn(ctx, wp, x, y, dx, dy, s, c);
+    ctx.save();
+    ctx.shadowColor = wp.aura; ctx.shadowBlur = 10 * s;
+    const tip = fn(ctx, wp, x, y, dx, dy, s, c);
+    const tx = tip.x, ty = tip.y;
+    if (wp.crackle) { // a flicker of lightning around the head
+      const t = (c.time || 0) * 60 | 0;
+      if (t % 7 < 3) {
+        ctx.strokeStyle = wp.crackle; ctx.lineWidth = 1.2 * s; ctx.beginPath();
+        let px = tx, py = ty; ctx.moveTo(px, py);
+        for (let i = 1; i <= 4; i++) { px += (((t * 13 + i * 37) % 17) - 8) * s; py += (((t * 7 + i * 29) % 15) - 7) * s; ctx.lineTo(px, py); }
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+    tip.x = tx; tip.y = ty;
+    return tip;
   }
 
   REP.Weapons = Weapons;

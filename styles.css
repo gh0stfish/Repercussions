@@ -1237,3 +1237,19 @@ canvas.portrait.master-portrait { width: 110px; height: 110px; flex: 0 0 auto; b
 
 .sc-info .sc-arena { color: var(--gold, #c9a45c); font-size: 0.78em; letter-spacing: 0.04em; opacity: 0.85; }
 .arena-hint { font-size: 0.85em; margin: 6px 0 0; font-style: italic; }
+
+/* ---- rarity (Blacksmith cards and creator options) ---- */
+.shop-card .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rarity { font-family: var(--display); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.rar-fine .rarity { color: #b9c6b0; }
+.rar-rare .rarity { color: #7ab8ff; }
+.rar-epic .rarity { color: #c08aff; }
+.rar-legendary .rarity { color: #ffb43a; }
+.shop-card.rar-epic { border-color: rgba(192, 138, 255, .45); }
+.shop-card.rar-legendary { border-color: rgba(255, 180, 58, .6); background: linear-gradient(180deg, rgba(255, 150, 40, .1), var(--ink) 60%); }
+.shop-card.rar-legendary b { color: #ffd27a; }
+.opt.rar-epic { border-left: 3px solid rgba(192, 138, 255, .7); }
+.opt.rar-legendary { border-left: 3px solid #ffb43a; }
+.opt.rar-legendary > span { color: #ffd27a; }
+.forge-tabs { margin: 2px 0 4px; }
+.forge-tabs .tab.subtle { margin-left: auto; opacity: .85; }

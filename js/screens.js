@@ -219,7 +219,7 @@
       onFightEnd(res) {
         const back = () => REP.UI.go('campaign');
         const oppDef = REP.Characters.get(res.opts.p2);
-        const coins = REP.Profile.award(REP.Profile.reward(res, res.stats, { mode: 'campaign', boss: !!res.opts.boss, difficulty: res.opts.difficulty, base: res.opts.boss ? 400 : 60 }));
+        const coins = REP.Profile.award(REP.Profile.reward(res, res.stats, { mode: 'campaign', difficulty: res.opts.difficulty, bonus: res.opts.boss ? 15 : 0 }));
         if (res.playerWon) {
           const r = REP.Campaign.recordWin();
           const st = REP.Storage.getStats(); st.wins++; REP.Storage.saveStats(st);
@@ -602,7 +602,7 @@
     const owner = Object.values(REP.Characters.all).find((d) => d.weapon === wp.id);
     const L = owner ? owner.look : REP.Characters.get('duelist').look;
     const col = have ? { metal: L.metal, metalDark: L.metalDark, handle: L.handle, glint: L.glint, accent: L.accent, facing: 1, ext: 1, time: 0 }
-      : { metal: '#232327', metalDark: '#18181b', handle: '#1d1d20', glint: '#2a2a2e', accent: '#202024', facing: 1, ext: 1, time: 0 };
+      : { noTint: true, metal: '#232327', metalDark: '#18181b', handle: '#1d1d20', glint: '#2a2a2e', accent: '#202024', facing: 1, ext: 1, time: 0 };
     const reach = (wp.length || 50) + (['spear', 'glaive', 'halberd'].includes(wp.draw) ? 30 : 10) + (wp.draw === 'scythe' ? 10 : 0);
     const s = Math.min(2.2, (c.width * 0.8) / Math.max(30, reach) / 1.0);
     g.lineCap = 'round'; g.lineJoin = 'round';

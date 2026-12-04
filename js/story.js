@@ -97,14 +97,16 @@
     const lv = 1 + g * 0.42 + fi * 0.07;
     const attr = () => Math.max(1, Math.min(10, Math.round(lv + (r() - 0.5) * 2)));
     const gear = (slot) => {
-      const items = G[slot];
+      const items = G[slot].filter((it) => it.price < 500); // legendary pieces are for players
       const top = Math.min(items.length, 2 + Math.floor(g / 3)); // richer armour later on
       return items[Math.floor(r() * top)].id;
     };
     const hellish = ch.id === 'hell';
     const spec = {
       id, name: pick(r, ch.names), body, weapon, art,
-      head: gear('head'), torso: gear('torso'), lower: gear('lower'), back: gear('back'), shoulders: gear('shoulders'), arms: gear('arms'),
+      hair: pick(r, G.hair).id, hairColor: pick(r, P.HAIR_COLORS), eyes: hellish ? '#ff3048' : pick(r, P.EYE_COLORS), skin: pick(r, P.SKINS),
+      head: gear('head'), face: gear('face'), torso: gear('torso'), lower: gear('lower'), belt: gear('belt'), feet: gear('feet'),
+      back: gear('back'), shoulders: gear('shoulders'), arms: gear('arms'), finish: gear('finish'), aura: 'none',
       accent: hellish ? pick(r, ['#d0142c', '#8a6cc0', '#e06a2a']) : pick(r, P.ACCENTS),
       cloth: hellish ? pick(r, ['#1a0f12', '#140f18', '#1d1d21']) : pick(r, P.CLOTHS),
       attrs: { str: attr(), end: attr(), agi: attr(), tec: attr() }, created: true

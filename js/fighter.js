@@ -122,8 +122,9 @@
       this.grabbedBy = null;
       this.lastHitHeavy = false;
       this.bodyRot = 0;
-      this.bleed = 0;
+      this.bleed = 0; this.burn = 0;
       this.swift = this.weapon.specials.includes('swift');
+      this.phantom = this.weapon.specials.includes('phantom');
 
       this.time = Math.random() * 10;
       this.seed = Math.random() * 6;
@@ -465,9 +466,11 @@
       this.setState('dodge');
       this.dodgeDir = dir > 0 ? 1 : -1;
       this.vx *= 0.25;
-      this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost) * this.staMul);
-      this.staminaDelay = 30;
-      this.dodgeCool = DODGE.frames + DODGE.cooldown;
+      if (!this.phantom) {
+        this.stamina = Math.max(0, this.stamina - (this.swift ? DODGE.cost * 0.6 : DODGE.cost) * this.staMul);
+        this.staminaDelay = 30;
+      }
+      this.dodgeCool = DODGE.frames + Math.round(DODGE.cooldown * (this.phantom ? 0.5 : 1));
       this.sfx('dodge');
       if (REP.Game.effects) REP.Game.effects.dust(this.x, this.z, 5, 0.7);
     }
@@ -584,6 +587,12 @@
         this.bleed--;
         if (this.hp > 1 && this.bleed % 4 === 0) this.hp -= 1;
         if (this.bleed % 9 === 0 && REP.Game.effects) REP.Game.effects.drip(this);
+      }
+      // burning (ignite): a little faster than a bleed, also never lethal
+      if (this.burn > 0) {
+        this.burn--;
+        if (this.hp > 1 && this.burn % 3 === 0) this.hp -= 1;
+        if (this.burn % 4 === 0 && REP.Game.effects) REP.Game.effects.burn(this);
       }
       // health "ghost" drains slowly behind real damage
       if (this.hpGhost > this.hp) this.hpGhost = Math.max(this.hp, this.hpGhost - this.maxHp * 0.004);

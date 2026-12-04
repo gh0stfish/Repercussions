@@ -299,7 +299,10 @@
     warhammer: 'great', mace: 'great', axe: 'great', war_club: 'great',
     scythe: 'pole', spear: 'pole', bo_staff: 'pole', glaive: 'pole', halberd: 'pole', trident: 'pole', reliquary: 'pole',
     flail: 'chain', whip: 'chain', kusarigama: 'chain',
-    gauntlets: 'fist', bare_hands: 'fist'
+    gauntlets: 'fist', bare_hands: 'fist',
+    meteor_hammer: 'chain', khopesh: 'short', tekko_claws: 'fist', naginata: 'pole', zweihander: 'great', claymore: 'great',
+    executioner: 'great', guandao: 'pole', twin_katanas: 'blade',
+    ryujin: 'blade', stormcaller: 'pole', soulreaver: 'pole', thunder_maul: 'great', dawnblade: 'great', oblivion: 'short', godslayer: 'blade'
   };
   /** Which weapon families and body types (s, m, l) each art suits. */
   const FITS = {
