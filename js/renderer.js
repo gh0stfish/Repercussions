@@ -20,123 +20,8 @@
    * Arena themes. `far` draws the parallax backdrop (logical units),
    * `ambient` returns a particle spawner.
    * --------------------------------------------------------------- */
-  const ARENAS = {
-    hall: {
-      id: 'hall', name: 'The Crimson Hall',
-      sky: ['#140608', '#2a070d', '#09090a'], floor: ['#1a1213', '#0b0909'], floorLine: 'rgba(208,20,44,0.25)',
-      ambient: 'embers',
-      far(ctx, w, h) {
-        // moon window
-        const mx = w * 0.5, my = 150;
-        const g = ctx.createRadialGradient(mx, my, 10, mx, my, 260);
-        g.addColorStop(0, 'rgba(255,60,80,0.55)'); g.addColorStop(0.35, 'rgba(160,10,30,0.25)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#d0142c';
-        ctx.beginPath(); ctx.arc(mx, my, 92, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#0a0506';
-        ctx.fillRect(mx - 4, my - 96, 8, 192); ctx.fillRect(mx - 96, my - 4, 192, 8);
-        // columns + banners
-        for (let x = 40; x < w; x += 210) {
-          ctx.fillStyle = '#0c0607';
-          ctx.fillRect(x, 20, 46, FLOOR_BACK - 20);
-          ctx.fillStyle = '#16090b';
-          ctx.fillRect(x + 6, 20, 6, FLOOR_BACK - 20);
-          ctx.fillStyle = '#7a0716';
-          ctx.beginPath();
-          ctx.moveTo(x + 60, 40); ctx.lineTo(x + 104, 40); ctx.lineTo(x + 104, 210); ctx.lineTo(x + 82, 190); ctx.lineTo(x + 60, 210);
-          ctx.closePath(); ctx.fill();
-          ctx.strokeStyle = 'rgba(242,239,233,0.25)'; ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(x + 82, 100, 12, 0, Math.PI * 2); ctx.stroke();
-        }
-        // back wall base
-        ctx.fillStyle = '#060404'; ctx.fillRect(0, FLOOR_BACK - 30, w, 40);
-      }
-    },
-    rooftop: {
-      id: 'rooftop', name: 'Bloodline Rooftops',
-      sky: ['#3a0610', '#8c0c1e', '#1a0508'], floor: ['#151517', '#08080a'], floorLine: 'rgba(242,239,233,0.12)',
-      ambient: 'rain',
-      far(ctx, w, h) {
-        ctx.fillStyle = 'rgba(255,220,200,0.9)';
-        ctx.beginPath(); ctx.arc(w * 0.68, 120, 58, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = 'rgba(140,12,30,0.5)';
-        ctx.beginPath(); ctx.arc(w * 0.68 + 18, 110, 50, 0, Math.PI * 2); ctx.fill();
-        const rng = REP.U.mulberry32(77);
-        for (let layer = 0; layer < 2; layer++) {
-          let x = -20;
-          ctx.fillStyle = layer ? '#070607' : '#1d0a0d';
-          while (x < w) {
-            const bw = 40 + rng() * 80, bh = (layer ? 90 : 150) + rng() * (layer ? 130 : 120);
-            ctx.fillRect(x, FLOOR_BACK - bh, bw, bh + 10);
-            if (layer) {
-              ctx.fillStyle = 'rgba(255,60,80,0.55)';
-              for (let wy = FLOOR_BACK - bh + 10; wy < FLOOR_BACK - 10; wy += 16)
-                for (let wx = x + 6; wx < x + bw - 8; wx += 12)
-                  if (rng() < 0.18) ctx.fillRect(wx, wy, 4, 6);
-              ctx.fillStyle = '#070607';
-            }
-            if (rng() < 0.3) ctx.fillRect(x + bw * 0.4, FLOOR_BACK - bh - 30, 3, 30);
-            x += bw + rng() * 14;
-          }
-        }
-        ctx.fillStyle = '#0d0d0f'; ctx.fillRect(0, FLOOR_BACK - 14, w, 24);
-        ctx.fillStyle = '#26262a'; ctx.fillRect(0, FLOOR_BACK - 14, w, 3);
-      }
-    },
-    vault: {
-      id: 'vault', name: 'The Collector\'s Vault',
-      sky: ['#07070a', '#111016', '#050506'], floor: ['#121216', '#060608'], floorLine: 'rgba(232,194,106,0.12)',
-      ambient: 'dust',
-      far(ctx, w, h) {
-        // display cases holding trophies of fallen champions
-        for (let x = 30; x < w; x += 150) {
-          ctx.fillStyle = '#0d0c10'; ctx.fillRect(x, 70, 110, FLOOR_BACK - 80);
-          const g = ctx.createLinearGradient(0, 80, 0, 300);
-          g.addColorStop(0, 'rgba(232,194,106,0.18)'); g.addColorStop(1, 'rgba(232,194,106,0)');
-          ctx.fillStyle = g; ctx.fillRect(x + 8, 80, 94, 220);
-          ctx.strokeStyle = 'rgba(232,194,106,0.35)'; ctx.lineWidth = 2; ctx.strokeRect(x + 8, 80, 94, 220);
-          // trophy weapon silhouette
-          ctx.strokeStyle = 'rgba(242,239,233,0.55)'; ctx.lineWidth = 3;
-          const k = (x / 150) % 3;
-          ctx.beginPath();
-          if (k < 1) { ctx.moveTo(x + 55, 100); ctx.lineTo(x + 55, 280); ctx.moveTo(x + 40, 250); ctx.lineTo(x + 70, 250); }
-          else if (k < 2) { ctx.moveTo(x + 30, 270); ctx.lineTo(x + 80, 110); ctx.moveTo(x + 70, 110); ctx.lineTo(x + 92, 126); ctx.lineTo(x + 80, 150); }
-          else { ctx.arc(x + 55, 170, 34, Math.PI * 0.2, Math.PI * 1.6); ctx.moveTo(x + 55, 204); ctx.lineTo(x + 55, 285); }
-          ctx.stroke();
-          ctx.fillStyle = '#d0142c'; ctx.fillRect(x + 40, 304, 30, 4);
-        }
-        // hanging chains
-        ctx.strokeStyle = 'rgba(120,120,130,0.4)'; ctx.lineWidth = 2;
-        for (let x = 100; x < w; x += 150) {
-          ctx.beginPath();
-          for (let y = 0; y < 60; y += 8) { ctx.moveTo(x, y); ctx.lineTo(x, y + 5); }
-          ctx.stroke();
-        }
-      }
-    },
-    shrine: {
-      id: 'shrine', name: 'Ashen Shrine',
-      sky: ['#1a1a1d', '#2e2a2a', '#0c0b0b'], floor: ['#1c1917', '#0b0a09'], floorLine: 'rgba(242,239,233,0.08)',
-      ambient: 'petals',
-      far(ctx, w, h) {
-        ctx.fillStyle = 'rgba(242,239,233,0.85)';
-        ctx.beginPath(); ctx.arc(w * 0.3, 110, 46, 0, Math.PI * 2); ctx.fill();
-        // misty mountains
-        ctx.fillStyle = '#26231f';
-        ctx.beginPath(); ctx.moveTo(0, FLOOR_BACK);
-        for (let x = 0; x <= w; x += 60) ctx.lineTo(x, 200 + Math.sin(x * 0.011) * 50 + Math.sin(x * 0.037) * 20);
-        ctx.lineTo(w, FLOOR_BACK); ctx.fill();
-        // gates
-        for (let x = 120; x < w; x += 420) {
-          ctx.fillStyle = '#8a0b1b';
-          ctx.fillRect(x, 150, 14, FLOOR_BACK - 150); ctx.fillRect(x + 150, 150, 14, FLOOR_BACK - 150);
-          ctx.fillRect(x - 24, 140, 212, 14); ctx.fillRect(x - 6, 172, 176, 9);
-          ctx.fillStyle = '#0b0a09'; ctx.fillRect(x - 30, 132, 224, 8);
-        }
-        ctx.fillStyle = '#100e0d'; ctx.fillRect(0, FLOOR_BACK - 10, w, 20);
-      }
-    }
-  };
+  const ARENAS = REP.Stages.ARENAS; // layered environments live in stages.js
+
 
   /* ---------------------------------------------------------------
    * Renderer
@@ -225,29 +110,8 @@
 
     /* ---------- background ---------- */
     buildBackground() {
-      const key = this.arena.id + '|' + this.canvas.width + 'x' + this.canvas.height;
-      if (this.bgKey === key) return;
-      this.bgKey = key;
-      const par = 0.35;
-      const lw = this.viewW + REP.ARENA.width * par + 40;
-      const c = this.bg || (this.bg = document.createElement('canvas'));
-      c.width = Math.ceil(lw * this.k);
-      c.height = Math.ceil((FLOOR_BACK + 20) * this.k);
-      const g = c.getContext('2d');
-      g.setTransform(this.k, 0, 0, this.k, 0, 0);
-      const a = this.arena;
-      const grad = g.createLinearGradient(0, 0, 0, FLOOR_BACK);
-      grad.addColorStop(0, a.sky[2]); grad.addColorStop(0.55, a.sky[0]); grad.addColorStop(1, a.sky[1]);
-      g.fillStyle = grad; g.fillRect(0, 0, lw, FLOOR_BACK + 20);
-      a.far(g, lw, FLOOR_BACK + 20);
-      // halftone shading for a printed-comic feel
-      g.fillStyle = 'rgba(0,0,0,0.35)';
-      for (let y = 0; y < FLOOR_BACK; y += 7)
-        for (let x = (y / 7) % 2 ? 3.5 : 0; x < lw; x += 7) {
-          const r = 1.6 * (1 - y / FLOOR_BACK) + 0.2;
-          g.fillRect(x, y, r, r);
-        }
-      this.bgPar = par;
+      const travel = Math.max(0, REP.ARENA.width - this.viewW);
+      this.bgLayers = REP.Stages.build(this.arena, this.viewW, travel, this.k, this.bgCache || (this.bgCache = {}));
     },
 
     /** Logical stage → device transform, with shake and the cinematic zoom. */
@@ -259,56 +123,131 @@
 
     drawBackground(ctx) {
       this.buildBackground();
-      const left = this.camX - this.viewW / 2;
-      const ox = -(left * this.bgPar) - 20;
+      const left = this.camX - this.viewW / 2, k = this.k;
       const z = this.zoom || 1;
-      if (z > 1) {
-        // zoomed in: scale the backdrop about the same focus as the stage.
-        // (On a pull-back the distant backdrop stays put, so its edges never show.)
-        const Z = this.zf || ZF0;
-        ctx.setTransform(z, 0, 0, z, Z.x * (1 - z), Z.y * (1 - z));
-      }
-      ctx.drawImage(this.bg, ox * this.k, this.offY * this.k);
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
       // Fill above if the view is taller than the logical stage.
-      if (this.offY > 0) {
-        ctx.fillStyle = this.arena.sky[2];
-        ctx.fillRect(0, 0, this.canvas.width, Math.ceil(this.offY * this.k) + 1);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = this.arena.sky[0];
+      ctx.fillRect(0, 0, this.canvas.width, Math.ceil(this.offY * k) + 2);
+      if (z > 1) {
+        // zoomed in: scale the backdrop about the same focus as the stage, a
+        // little less than the stage itself (it is further away).
+        const Z = this.zf || ZF0, zz = 1 + (z - 1) * 0.7;
+        ctx.setTransform(zz, 0, 0, zz, Z.x * (1 - zz), Z.y * (1 - zz));
       }
+      const H = REP.Stages.FB + 24, L = this.bgLayers.layers;
+      for (const name of REP.Stages.LAYERS) {
+        const l = L[name];
+        // shake moves the near layers slightly, never the sky
+        const sh = name === 'near' ? 0.6 : name === 'mid' ? 0.3 : 0;
+        const ox = -(left * l.par) - 30 + this.shakeX * sh;
+        ctx.drawImage(l.c, ox * k, (this.offY + this.shakeY * sh) * k, l.lw * k, H * k);
+      }
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
     },
 
     drawFloor(ctx) {
-      const a = this.arena;
-      const k = this.k;
+      const a = this.arena, F = a.floor;
       ctx.save();
       this.worldTransform(ctx);
-      const g = ctx.createLinearGradient(0, FLOOR_BACK, 0, this.viewH);
-      g.addColorStop(0, a.floor[0]); g.addColorStop(1, a.floor[1]);
+      const bottom = this.viewH - this.offY + 300;
+      const g = ctx.createLinearGradient(0, FLOOR_BACK, 0, FLOOR_FRONT + 40);
+      g.addColorStop(0, F.top); g.addColorStop(1, F.bottom);
       ctx.fillStyle = g;
-      ctx.fillRect(-300, FLOOR_BACK, this.viewW + 600, this.viewH - FLOOR_BACK + this.offY + 300);
-      // perspective planks
-      ctx.strokeStyle = a.floorLine; ctx.lineWidth = 1;
+      ctx.fillRect(-300, FLOOR_BACK, this.viewW + 600, bottom - FLOOR_BACK);
+      // perspective seams: flagstones (or roof tiles) that recede to a vanishing point
+      const vpX = this.viewW / 2, step = F.tiles ? 46 : 96;
+      const start = Math.floor((this.camX - this.viewW * 1.5) / step) * step;
+      ctx.strokeStyle = F.seam; ctx.lineWidth = 1.2;
       ctx.beginPath();
-      const vpX = this.viewW / 2, step = 90;
-      const start = Math.floor((this.camX - this.viewW) / step) * step;
-      for (let wx = start - this.viewW; wx < this.camX + this.viewW * 2; wx += step) {
+      for (let wx = start; wx < this.camX + this.viewW * 1.5; wx += step) {
         const bx = this.sx(wx);
-        const fx = vpX + (bx - vpX) * 1.6;
-        ctx.moveTo(bx, FLOOR_BACK); ctx.lineTo(fx, this.viewH + 40);
+        ctx.moveTo(bx, FLOOR_BACK); ctx.lineTo(vpX + (bx - vpX) * 1.6, FLOOR_FRONT + 60);
       }
-      for (let i = 0; i < 5; i++) {
-        const y = FLOOR_BACK + Math.pow(i / 4, 1.6) * (this.viewH - FLOOR_BACK);
+      const rows = F.tiles ? 7 : 5;
+      for (let i = 1; i <= rows; i++) {
+        const y = FLOOR_BACK + Math.pow(i / rows, 1.5) * (FLOOR_FRONT + 60 - FLOOR_BACK);
         ctx.moveTo(-this.viewW, y); ctx.lineTo(this.viewW * 2, y);
       }
       ctx.stroke();
-      // arena edge markers
-      ctx.fillStyle = 'rgba(208,20,44,0.6)';
+      // worn highlights on alternate stones
+      ctx.fillStyle = F.glint;
+      for (let wx = start, n = 0; wx < this.camX + this.viewW * 1.5; wx += step, n++) {
+        if ((n * 7) % 3) continue;
+        const bx = this.sx(wx), w = step * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(bx, FLOOR_BACK + 2); ctx.lineTo(bx + w, FLOOR_BACK + 2);
+        ctx.lineTo(vpX + (bx + w - vpX) * 1.25, FLOOR_BACK + 40); ctx.lineTo(vpX + (bx - vpX) * 1.25, FLOOR_BACK + 40);
+        ctx.fill();
+      }
+      if (F.runes) {
+        // a faint summoning circle under the boss arena's centre
+        const cx = this.sx(REP.ARENA.width / 2), cy = (FLOOR_BACK + FLOOR_FRONT) / 2;
+        ctx.strokeStyle = 'rgba(176,48,106,0.22)'; ctx.lineWidth = 2;
+        for (const r of [1, 0.78]) { ctx.beginPath(); ctx.ellipse(cx, cy, 260 * r, 34 * r, 0, 0, Math.PI * 2); ctx.stroke(); }
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < 12; i++) {
+          const t = i / 12 * Math.PI * 2;
+          ctx.moveTo(cx + Math.cos(t) * 203, cy + Math.sin(t) * 26.5); ctx.lineTo(cx + Math.cos(t) * 260, cy + Math.sin(t) * 34);
+        }
+        ctx.stroke();
+      }
+      // mist where the floor meets the backdrop, and a contact shadow line
+      const fb = a.fogBand;
+      const mg = ctx.createLinearGradient(0, FLOOR_BACK - 6, 0, FLOOR_BACK + 34);
+      mg.addColorStop(0, REP.Stages.rgba(fb[0], fb[1] * 0.55)); mg.addColorStop(1, REP.Stages.rgba(fb[0], 0));
+      ctx.fillStyle = mg; ctx.fillRect(-this.viewW, FLOOR_BACK - 6, this.viewW * 3, 40);
+      // the ring's edges: worn bronze studs rather than a hard red bar
       for (const ex of [REP.ARENA.minX - 25, REP.ARENA.maxX + 25]) {
         const x = this.sx(ex);
-        if (x > -30 && x < this.viewW + 30) ctx.fillRect(x - 2, FLOOR_BACK, 4, FLOOR_FRONT - FLOOR_BACK + 20);
+        if (x < -30 || x > this.viewW + 30) continue;
+        for (let i = 0; i < 4; i++) {
+          const t = i / 3, y = FLOOR_BACK + 8 + t * (FLOOR_FRONT - FLOOR_BACK + 6), sx = vpX + (x - vpX) * (1 + 0.6 * t);
+          ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(sx - 3 - t * 2, y, 6 + t * 4, 3 + t * 2);
+          ctx.fillStyle = 'rgba(176,132,74,0.55)'; ctx.fillRect(sx - 2 - t * 2, y - 1, 4 + t * 4, 2 + t);
+        }
       }
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
-      ctx.fillRect(-this.viewW, FLOOR_BACK, this.viewW * 3, 3);
+      // vignette toward the bottom edge
+      const vg = ctx.createLinearGradient(0, FLOOR_FRONT - 10, 0, FLOOR_FRONT + 80);
+      vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+      ctx.fillStyle = vg; ctx.fillRect(-this.viewW, FLOOR_FRONT - 10, this.viewW * 3, bottom);
+      ctx.restore();
+    },
+
+    /** Sparse debris in front of the fighters, along the bottom edge (fast parallax). */
+    drawForeground(ctx) {
+      const kind = this.arena.fg;
+      if (!kind) return;
+      ctx.save();
+      this.worldTransform(ctx);
+      const left = this.camX - this.viewW / 2, par = 1.3, base = this.viewH - this.offY + 4;
+      const span = 520, start = Math.floor((left * par - 200) / span);
+      ctx.fillStyle = '#050405';
+      for (let i = start; i < start + Math.ceil(this.viewW * 1.1 / span) + 2; i++) {
+        const h = REP.U.mulberry32(i * 7349 + 11)();
+        const x = i * span + h * 260 - left * par;
+        if (kind === 'chains') {
+          ctx.strokeStyle = '#060408'; ctx.lineWidth = 3;
+          const len = 70 + h * 90;
+          ctx.beginPath();
+          for (let y = -this.offY; y < len - this.offY; y += 12) { ctx.moveTo(x - 4, y); ctx.lineTo(x + 4, y + 7); ctx.moveTo(x + 4, y + 6); ctx.lineTo(x - 4, y + 13); }
+          ctx.stroke();
+          continue;
+        }
+        ctx.beginPath();
+        if (kind === 'spears') {
+          ctx.moveTo(x, base); ctx.lineTo(x + 30, base - 52 - h * 30); ctx.lineTo(x + 36, base - 50 - h * 30); ctx.lineTo(x + 12, base);
+          ctx.moveTo(x + 50, base); ctx.quadraticCurveTo(x + 90, base - 28, x + 140, base);
+        } else if (kind === 'tiles') {
+          ctx.moveTo(x - 20, base); ctx.lineTo(x + 10, base - 22); ctx.lineTo(x + 70, base - 30); ctx.lineTo(x + 120, base);
+        } else {
+          // rubble / stones
+          ctx.moveTo(x - 10, base); ctx.quadraticCurveTo(x + 10, base - 30 - h * 16, x + 50, base - 24);
+          ctx.quadraticCurveTo(x + 70, base - 40, x + 100, base - 14); ctx.lineTo(x + 130, base);
+        }
+        ctx.closePath(); ctx.fill();
+      }
       ctx.restore();
     },
 
@@ -320,7 +259,7 @@
       for (let i = 0; i < list.length; i++) {
         const p = list[i];
         p.x += p.vx; p.y += p.vy; p.life++;
-        if (type === 'petals' || type === 'dust') p.x += Math.sin(p.life * 0.03 + p.seed) * 0.4;
+        if (type !== 'rain' && type !== 'embers') p.x += Math.sin(p.life * 0.03 + p.seed) * 0.4;
         if (p.y > this.viewH + 10 || p.y < -20 || p.x < -40 || p.x > this.viewW + 40) list[i] = this.spawnAmbient(type, false);
       }
     },
@@ -330,6 +269,12 @@
       if (type === 'rain') { p.y = initial ? Math.random() * H : -10; p.vx = -2.2; p.vy = 13 + Math.random() * 5; }
       else if (type === 'embers') { p.y = initial ? Math.random() * H : H + 5; p.vx = (Math.random() - 0.5) * 0.6; p.vy = -0.5 - Math.random() * 1.1; }
       else if (type === 'petals') { p.y = initial ? Math.random() * H : -10; p.vx = 0.4 + Math.random() * 0.6; p.vy = 0.5 + Math.random() * 0.6; }
+      else if (type === 'ash') { p.y = initial ? Math.random() * H : -10; p.vx = 0.3 + Math.random() * 0.5; p.vy = 0.35 + Math.random() * 0.4; }
+      else if (type === 'embersAsh') {
+        p.ember = Math.random() < 0.4;
+        if (p.ember) { p.y = initial ? Math.random() * H : H + 5; p.vx = 0.3 + Math.random() * 0.6; p.vy = -0.6 - Math.random(); }
+        else { p.y = initial ? Math.random() * H : -10; p.vx = 0.5 + Math.random() * 0.5; p.vy = 0.3 + Math.random() * 0.4; }
+      } else if (type === 'motes') { p.y = initial ? Math.random() * H : H + 5; p.vx = (Math.random() - 0.5) * 0.3; p.vy = -0.2 - Math.random() * 0.35; }
       else { p.y = initial ? Math.random() * H : -10; p.vx = (Math.random() - 0.5) * 0.2; p.vy = 0.15 + Math.random() * 0.25; }
       return p;
     },
@@ -346,6 +291,9 @@
         for (const p of this.ambient) {
           if (type === 'embers') { ctx.fillStyle = `rgba(255,${60 + (p.seed * 20) | 0},70,${0.35 + 0.3 * Math.sin(p.life * 0.1 + p.seed)})`; ctx.fillRect(p.x, p.y, p.r, p.r); }
           else if (type === 'petals') { ctx.fillStyle = 'rgba(208,20,44,0.7)'; ctx.beginPath(); ctx.ellipse(p.x, p.y, p.r * 1.8, p.r, p.life * 0.05 + p.seed, 0, Math.PI * 2); ctx.fill(); }
+          else if (type === 'ash' || (type === 'embersAsh' && !p.ember)) { ctx.fillStyle = 'rgba(214,208,198,0.4)'; ctx.fillRect(p.x, p.y, p.r * 0.9, p.r * 0.7); }
+          else if (type === 'embersAsh') { ctx.fillStyle = `rgba(255,${120 + (p.seed * 15) | 0},60,${0.4 + 0.3 * Math.sin(p.life * 0.12 + p.seed)})`; ctx.fillRect(p.x, p.y, p.r * 0.8, p.r * 0.8); }
+          else if (type === 'motes') { ctx.fillStyle = `rgba(${p.seed > 3 ? '255,60,110' : '170,90,255'},${0.25 + 0.25 * Math.sin(p.life * 0.05 + p.seed)})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.8, 0, Math.PI * 2); ctx.fill(); }
           else { ctx.fillStyle = 'rgba(232,194,106,0.25)'; ctx.fillRect(p.x, p.y, p.r * 0.8, p.r * 0.8); }
         }
       }
@@ -845,6 +793,7 @@
       if (game.debugHitboxes && REP.Combat) REP.Combat.drawDebug(ctx, game, this);
       ctx.restore();
 
+      this.drawForeground(ctx);
       this.drawAmbient(ctx);
       if (!this.flat) this.drawPaper(ctx);
       if (game.effects && game.effects.drawScreen) game.effects.drawScreen(ctx, this);

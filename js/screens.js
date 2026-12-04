@@ -574,15 +574,7 @@
   function drawArenaThumb(c, a) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     c.width = Math.round((c.clientWidth || 160) * dpr); c.height = Math.round((c.clientHeight || 80) * dpr);
-    const g = c.getContext('2d');
-    const k = c.height / 470;
-    g.setTransform(k, 0, 0, k, 0, 0);
-    const w = c.width / k;
-    const grad = g.createLinearGradient(0, 0, 0, 372);
-    grad.addColorStop(0, a.sky[2]); grad.addColorStop(0.55, a.sky[0]); grad.addColorStop(1, a.sky[1]);
-    g.fillStyle = grad; g.fillRect(0, 0, w, 470);
-    a.far(g, w, 392);
-    g.fillStyle = a.floor[0]; g.fillRect(0, 372, w, 100);
+    REP.Stages.paintPreview(c.getContext('2d'), a, c.width, c.height);
   }
 
   function drawWeaponThumb(c, wp, have) {
