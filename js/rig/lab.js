@@ -30,7 +30,13 @@
     for (const sl of slotList()) Object.assign(sl, lab.tune[sl.name] || {});
   }
   applyTune();
-  if (lab.rig === false) Rig.enabled = false;
+  // look: 'mesh' (silhouette), 'sprite' (painted parts), 'off' (original drawing)
+  const LOOKS = ['mesh', 'sprite', 'off'];
+  const LOOK_LABEL = { mesh: 'Silhouette', sprite: 'Painted', off: 'Original' };
+  let look = LOOKS.includes(lab.look) ? lab.look : 'mesh';
+  function applyLook() { Rig.enabled = look !== 'off'; if (look !== 'off') Rig.mode = look; }
+  applyLook();
+  ['accents', 'eye', 'sway'].forEach((k) => { if (typeof lab[k] === 'boolean') Rig[k] = lab[k]; });
   if (lab.bones) Rig.showBones = true;
   if (lab.rim === false) Rig.rim = false;
 
@@ -124,7 +130,9 @@
   /* ---- toolbar ---- */
   function syncBar() {
     const bar = $('lab-bar');
-    bar.querySelector('[data-act=rig]').classList.toggle('on', Rig.enabled);
+    const rb = bar.querySelector('[data-act=rig]');
+    rb.textContent = LOOK_LABEL[look];
+    rb.classList.toggle('on', look !== 'off');
     bar.querySelector('[data-act=bones]').classList.toggle('on', Rig.showBones);
     bar.querySelector('[data-act=tune]').classList.toggle('on', !$('lab-tune').hidden);
     const sp = SPEEDS[speedIx];
@@ -134,7 +142,7 @@
     Rig.highlight = $('lab-tune').hidden ? null : $('tune-slot').value;
   }
   const actions = {
-    rig() { Rig.enabled = !Rig.enabled; lab.rig = Rig.enabled; writeLab(lab); },
+    rig() { look = LOOKS[(LOOKS.indexOf(look) + 1) % LOOKS.length]; applyLook(); lab.look = look; writeLab(lab); },
     bones() { Rig.showBones = !Rig.showBones; lab.bones = Rig.showBones; writeLab(lab); },
     speed() { speedIx = (speedIx + 1) % SPEEDS.length; stepAcc = 0; },
     tune() { $('lab-tune').hidden = !$('lab-tune').hidden; if (!$('lab-tune').hidden) buildFields(); },
@@ -224,6 +232,11 @@
   });
   $('tune-rim').checked = Rig.rim;
   $('tune-rim').addEventListener('change', (e) => { Rig.rim = e.target.checked; lab.rim = Rig.rim; writeLab(lab); });
+  ['accents', 'eye', 'sway'].forEach((k) => {
+    const el = $('tune-' + k);
+    el.checked = !!Rig[k];
+    el.addEventListener('change', (e) => { Rig[k] = e.target.checked; lab[k] = Rig[k]; writeLab(lab); });
+  });
   $('tune-sprites').addEventListener('change', (e) => { Rig.showSprites = e.target.checked; });
   $('tune-copy').addEventListener('click', () => {
     const out = def.slots.map((s) => {

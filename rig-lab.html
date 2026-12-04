@@ -24,7 +24,7 @@
   </div>
 
   <div id="lab-bar" hidden>
-    <button type="button" data-act="rig" title="Sprite rig on/off (R)">Rig</button>
+    <button type="button" data-act="rig" title="Look: silhouette mesh / painted parts / original (R)">Mesh</button>
     <button type="button" data-act="bones" title="Skeleton overlay (B)">Bones</button>
     <button type="button" data-act="speed" title="Game speed (G)">1×</button>
     <button type="button" data-act="tune" title="Tune parts (T)">Tune</button>
@@ -36,7 +36,10 @@
     <label>Part <select id="tune-slot"></select></label>
     <div id="tune-fields"></div>
     <label class="chk"><input type="checkbox" id="tune-rim" checked> Light outline</label>
-    <label class="chk"><input type="checkbox" id="tune-sprites" checked> Show sprites</label>
+    <label class="chk"><input type="checkbox" id="tune-accents"> Red accents (silhouette)</label>
+    <label class="chk"><input type="checkbox" id="tune-eye" checked> Glowing eye (silhouette)</label>
+    <label class="chk"><input type="checkbox" id="tune-sway" checked> Cloth sway (silhouette)</label>
+    <label class="chk"><input type="checkbox" id="tune-sprites" checked> Show body</label>
     <div class="row">
       <button type="button" id="tune-reset">Reset part</button>
       <button type="button" id="tune-reset-all">Reset all</button>
@@ -50,7 +53,7 @@
     <div class="modal-card lab-card">
       <div class="result-kicker">SECRET · RIG LAB</div>
       <h3>Sprite rig test bench</h3>
-      <p class="lab-sub">The Duelist is drawn from your painted parts, pinned to the game's skeleton. Every move, block, parry, dodge, crouch, grab and knockdown is the real game. Nothing here touches your save.</p>
+      <p class="lab-sub">The Duelist as a bending silhouette: the outlines of your painted parts are skinned to the game's skeleton, so elbows and knees bend smoothly and the whole figure fills as one solid shape. Every move, block, parry, dodge, crouch, grab and knockdown is the real game. Nothing here touches your save.</p>
       <div class="lab-grid">
         <label>You <select id="lab-p1"></select></label>
         <label>Opponent <select id="lab-p2"></select></label>
@@ -71,7 +74,7 @@
         <a class="btn" href="index.html">Back to game</a>
       </div>
       <p class="hint">Keys: A/D move · W/Space jump · S crouch · J light · K heavy · L block · I grab · Q/E dodge · P pause.
-        Lab: R rig · B bones · G speed · T tune · M setup. Touch controls appear on touch screens.</p>
+        Lab: R look (silhouette / painted / original) · B bones · G speed · T tune · M setup. Touch controls appear on touch screens.</p>
     </div>
   </div>
 
@@ -96,6 +99,8 @@
   <script src="js/campaign.js"></script>
   <script src="js/game.js"></script>
   <script src="js/rig/sprite-rig.js"></script>
+  <script src="js/rig/mesh-rig.js"></script>
+  <script src="js/rig/duelist-shapes.js"></script>
   <script src="js/rig/duelist-rig.js"></script>
   <script src="js/rig/lab.js"></script>
 </body>
