@@ -41,15 +41,22 @@
       return fallback;
     }
   }
+  // Progress keys are mirrored to the player's Floats ID cloud save (js/floats.js).
+  const SYNCED = [KEYS.unlocks, KEYS.campaign, KEYS.stats];
+  function changed(key) {
+    if (SYNCED.includes(key) && REP.Cloud) { try { REP.Cloud.onChange(key); } catch (e) { console.error(e); } }
+  }
   function write(key, value) {
     const raw = JSON.stringify(value);
     try {
       if (available) localStorage.setItem(key, raw); else memoryFallback[key] = raw;
     } catch (e) { memoryFallback[key] = raw; }
+    changed(key);
   }
   function remove(key) {
     try { if (available) localStorage.removeItem(key); } catch (e) { /* ignore */ }
     delete memoryFallback[key];
+    changed(key);
   }
 
   const Storage = {
@@ -70,7 +77,7 @@
     saveCampaign(c) { write(KEYS.campaign, c); },
     clearCampaign() { remove(KEYS.campaign); },
 
-    getStats() { return Object.assign({ wins: 0, losses: 0, campaignsCompleted: 0 }, read(KEYS.stats, {})); },
+    getStats() { return Object.assign({ wins: 0, losses: 0, campaignsCompleted: 0, perfectWins: 0, brutalWins: 0, flawlessCampaigns: 0 }, read(KEYS.stats, {})); },
     saveStats(s) { write(KEYS.stats, s); },
 
     wipeAll() { Object.values(KEYS).forEach(remove); },
