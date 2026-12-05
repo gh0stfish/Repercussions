@@ -310,6 +310,16 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   z-index: 1;
   font-size: 11px; letter-spacing: .25em; text-transform: uppercase; color: var(--dim);
 }
+.menu-legal {
+  position: absolute; right: calc(16px + var(--safe-r)); bottom: calc(30px + var(--safe-b));
+  z-index: 2; display: flex; gap: 14px;
+  font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+}
+.menu-legal a, .menu-legal button { color: var(--dim); text-decoration: underline; text-underline-offset: 3px; background: none; border: 0; padding: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; cursor: pointer; }
+.menu-legal a:hover, .menu-legal button:hover { color: var(--white); }
+@media (max-width: 559px) and (orientation: portrait) { .menu-legal { bottom: calc(10px + var(--safe-b)); } }
+.set-note { margin: 8px 0; font-size: 13px; color: var(--dim); line-height: 1.45; }
+.set-note a { color: inherit; text-decoration: underline; }
 
 /* Landscape phones / desktop: logo left, nav right */
 @media (orientation: landscape) and (min-width: 560px) {

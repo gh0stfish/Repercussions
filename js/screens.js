@@ -554,6 +554,12 @@
             toggle('Always show touch controls', 'forceTouch', 'Even on devices without a touchscreen')
           ]),
           el('section', { class: 'panel' }, [
+            el('h3', { text: 'Privacy' }),
+            el('p', { class: 'set-note', html: 'Choose whether Floats counts your visits and play time, download or delete your Floats ID data.' }),
+            (() => { const b = el('button', { class: 'btn', text: 'Privacy & data' }); b.addEventListener('click', () => { if (window.Floats && window.Floats.privacy) window.Floats.privacy.open(); }); return b; })(),
+            el('p', { class: 'set-note', html: '<a href="../FLOATS-ID/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a> · <a href="../FLOATS-ID/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a>' })
+          ]),
+          el('section', { class: 'panel' }, [
             el('h3', { text: 'Keyboard (desktop testing)' }),
             el('div', { class: 'keys', html:
               '<div><b>W A S D</b> move (W/S = depth)</div><div><b>Space</b> jump · double-tap <b>A</b>/<b>D</b> dash</div>' +

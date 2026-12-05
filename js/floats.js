@@ -199,6 +199,9 @@
     if (!window.Floats) return; // SDK missing: the game still works as a guest
     window.Floats.init({ game: 'repercussion', title: 'Repercussion', catalog: CATALOG, corner: 'bottom-left', prompt: 1600 });
     window.Floats.onAuth((user) => { if (user) Cloud.sync(); });
+    // Legal links on the main menu point at the launcher's pages; "Privacy choices" opens the SDK panel.
+    document.querySelectorAll('[data-legal]').forEach((a) => { const u = window.Floats.legal && window.Floats.legal[a.dataset.legal]; if (u) a.href = u; });
+    document.querySelectorAll('[data-privacy-choices]').forEach((b) => b.addEventListener('click', () => window.Floats.privacy && window.Floats.privacy.open()));
     // First run with the SDK: credit progress earned before achievements existed, quietly.
     Achievements.check({ silent: !localStorage.getItem('floats.achievements.repercussion') });
   }
